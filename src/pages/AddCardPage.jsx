@@ -20,8 +20,7 @@ export default function AddCardPage() {
 
   const onSubmit = (event) => {
     event.preventDefault()
-    const chosenDeck =
-      deckSelection === '__new__' ? newDeck.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_') : deckSelection
+    const chosenDeck = deckSelection === '__new__' ? newDeck.trim() : deckSelection
 
     if (!chosenDeck) {
       setStatus('Please choose a deck or provide a new deck name.')

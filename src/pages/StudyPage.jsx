@@ -30,6 +30,7 @@ export default function StudyPage() {
   const [frontDraft, setFrontDraft] = useState('')
   const [answerDraft, setAnswerDraft] = useState('')
   const [examplesDraft, setExamplesDraft] = useState('')
+  const [deckDraft, setDeckDraft] = useState('')
   const [editStatus, setEditStatus] = useState('')
 
   const current = practiceDueCards[0]
@@ -44,6 +45,7 @@ export default function StudyPage() {
     setFrontDraft(current?.front || '')
     setAnswerDraft(current?.back || '')
     setExamplesDraft(current?.examples || '')
+    setDeckDraft(current?.deck || '')
     setEditStatus('')
   }, [current?.id])
 
@@ -84,6 +86,7 @@ export default function StudyPage() {
     setFrontDraft(current.front)
     setAnswerDraft(current.back)
     setExamplesDraft(current.examples || '')
+    setDeckDraft(current.deck || '')
     setIsEditingCard(true)
     setEditStatus('')
   }
@@ -93,13 +96,19 @@ export default function StudyPage() {
     setFrontDraft(current.front)
     setAnswerDraft(current.back)
     setExamplesDraft(current.examples || '')
+    setDeckDraft(current.deck || '')
     setIsEditingCard(false)
     setEditStatus('')
   }
 
   const saveEditedCard = () => {
     if (!current) return
-    const updated = updateCard(current.id, { front: frontDraft, back: answerDraft, examples: examplesDraft })
+    const updated = updateCard(current.id, {
+      front: frontDraft,
+      back: answerDraft,
+      examples: examplesDraft,
+      deck: deckDraft,
+    })
     if (!updated) {
       setEditStatus('Could not save card. Make sure front and back are not empty.')
       return
@@ -203,6 +212,22 @@ export default function StudyPage() {
                   />
                 ) : (
                   <p>{current.examples || '-'}</p>
+                )}
+
+                <p className="study-label">Deck</p>
+                {isEditingCard ? (
+                  <select className="inline-input" value={deckDraft} onChange={(event) => setDeckDraft(event.target.value)}>
+                    {deckStats.map((deck) => (
+                      <option key={deck.deck} value={deck.deck}>
+                        {deck.deck}
+                      </option>
+                    ))}
+                    {!deckStats.some((deck) => deck.deck === deckDraft) && deckDraft ? (
+                      <option value={deckDraft}>{deckDraft}</option>
+                    ) : null}
+                  </select>
+                ) : (
+                  <p>{current.deck}</p>
                 )}
               </>
             ) : null}

@@ -2,8 +2,11 @@ import { useMemo, useState } from 'react'
 import { useSrs } from '../context/SrsContext.jsx'
 
 export default function DecksPage() {
-  const { deckStats, cards, updateCard, deleteCard, addCard } = useSrs()
+  const { deckStats, cards, updateCard, deleteCard, addCard, renameDeck, createDeck } = useSrs()
   const [selectedDeck, setSelectedDeck] = useState('')
+  const [renamingDeck, setRenamingDeck] = useState('')
+  const [renameDeckName, setRenameDeckName] = useState('')
+  const [newDeckName, setNewDeckName] = useState('')
   const [editingId, setEditingId] = useState('')
   const [editFront, setEditFront] = useState('')
   const [editBack, setEditBack] = useState('')
@@ -91,6 +94,53 @@ export default function DecksPage() {
     setStatus(`New card added to ${targetDeck}.`)
   }
 
+  const onRenameDeck = () => {
+    if (!renamingDeck) {
+      setStatus('No deck selected for renaming.')
+      return
+    }
+
+    const target = renameDeckName.trim()
+    if (!target) {
+      setStatus('Deck name cannot be empty.')
+      return
+    }
+
+    const ok = renameDeck(renamingDeck, target)
+    if (!ok) {
+      setStatus('Could not rename deck. A deck with that name may already exist.')
+      return
+    }
+
+    setSelectedDeck(target)
+    setRenamingDeck('')
+    setRenameDeckName('')
+    setStatus(`Deck renamed to ${target}.`)
+  }
+
+  const startRenameDeck = (deckName) => {
+    setRenamingDeck(deckName)
+    setRenameDeckName(deckName)
+    setStatus('')
+  }
+
+  const cancelRenameDeck = () => {
+    setRenamingDeck('')
+    setRenameDeckName('')
+  }
+
+  const onCreateDeck = () => {
+    const created = createDeck(newDeckName)
+    if (!created) {
+      setStatus('Could not create deck. Name may be empty or already used.')
+      return
+    }
+    const deck = newDeckName.trim()
+    setSelectedDeck(deck)
+    setNewDeckName('')
+    setStatus(`Deck created: ${deck}.`)
+  }
+
   return (
     <section className="page-card">
       <h2>Deck Management</h2>
@@ -104,18 +154,71 @@ export default function DecksPage() {
               <th>Due</th>
               <th>New</th>
               <th>Mastered</th>
+              <th>Action</th>
             </tr>
           </thead>
           <tbody>
-            {deckStats.map((deck) => (
-              <tr key={deck.deck}>
-                <td>{deck.deck}</td>
-                <td>{deck.total}</td>
-                <td>{deck.due}</td>
-                <td>{deck.newCards}</td>
-                <td>{deck.mastered}</td>
-              </tr>
-            ))}
+            {deckStats.map((deck) => {
+              const isRenaming = renamingDeck === deck.deck
+              return (
+                <tr key={deck.deck}>
+                  <td>{deck.deck}</td>
+                  <td>{deck.total}</td>
+                  <td>{deck.due}</td>
+                  <td>{deck.newCards}</td>
+                  <td>{deck.mastered}</td>
+                  <td>
+                    {isRenaming ? (
+                      <div className="actions-row compact-actions">
+                        <input
+                          className="inline-input"
+                          value={renameDeckName}
+                          onChange={(event) => setRenameDeckName(event.target.value)}
+                          placeholder="New deck name"
+                        />
+                        <button type="button" className="action-button action-good" onClick={onRenameDeck}>
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          className="action-button action-button-secondary"
+                          onClick={cancelRenameDeck}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="action-button action-button-secondary"
+                        onClick={() => startRenameDeck(deck.deck)}
+                      >
+                        Rename
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+            <tr>
+              <td>
+                <input
+                  className="inline-input"
+                  value={newDeckName}
+                  onChange={(event) => setNewDeckName(event.target.value)}
+                  placeholder="New deck name"
+                />
+              </td>
+              <td>0</td>
+              <td>0</td>
+              <td>0</td>
+              <td>0</td>
+              <td>
+                <button type="button" className="action-button" onClick={onCreateDeck}>
+                  Add Deck
+                </button>
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -193,11 +296,16 @@ export default function DecksPage() {
                   </td>
                   <td>
                     {isEditing ? (
-                      <input
-                        className="inline-input"
-                        value={editDeck}
-                        onChange={(event) => setEditDeck(event.target.value)}
-                      />
+                      <select className="inline-input" value={editDeck} onChange={(event) => setEditDeck(event.target.value)}>
+                        {deckStats.map((deck) => (
+                          <option key={deck.deck} value={deck.deck}>
+                            {deck.deck}
+                          </option>
+                        ))}
+                        {!deckStats.some((deck) => deck.deck === editDeck) && editDeck ? (
+                          <option value={editDeck}>{editDeck}</option>
+                        ) : null}
+                      </select>
                     ) : (
                       card.deck
                     )}

@@ -7,6 +7,7 @@ const LOG_KEY = 'french_srs_review_log_v1'
 const LEGACY_USER_CARDS_KEY = 'french_srs_user_cards_v1'
 const BACKUPS_KEY = 'french_srs_backups_v1'
 const PRACTICE_DECKS_KEY = 'french_srs_practice_decks_v1'
+const MANUAL_DECKS_KEY = 'french_srs_manual_decks_v1'
 const BACKUP_INTERVAL_MS = 15 * 60 * 1000
 const BACKUP_RETENTION = 20
 
@@ -41,6 +42,11 @@ function cleanText(text) {
   }
 
   return value
+}
+
+function normalizeDeckName(value, fallback = 'custom') {
+  const cleaned = cleanText(value)
+  return cleaned || fallback
 }
 
 function splitBilingual(text) {
@@ -233,7 +239,7 @@ function normalizeInputCard(card) {
     front,
     back,
     examples,
-    deck: slug(card?.deck || 'custom'),
+    deck: normalizeDeckName(card?.deck || 'custom'),
     section: slug(card?.section || 'user_added'),
     sourceName: card?.sourceName || 'local_collection',
     line: 0,
@@ -254,7 +260,7 @@ function normalizeStoredCard(card, fallbackType = 'stored') {
     front,
     back,
     examples,
-    deck: slug(card?.deck || 'custom'),
+    deck: normalizeDeckName(card?.deck || 'custom'),
     section: slug(card?.section || 'root'),
     sourceName: card?.sourceName || 'local_collection',
     line: Number(card?.line || 0),
@@ -292,7 +298,8 @@ function buildInitialCards() {
         front: sourceCard.front,
         back: sourceCard.back,
         examples: sourceCard.examples || '',
-        deck: sourceCard.deck,
+        // Preserve user deck moves/renames across reloads.
+        deck: normalizeDeckName(card.deck, sourceCard.deck),
         section: sourceCard.section,
         type: sourceCard.type,
         line: sourceCard.line,
@@ -388,6 +395,12 @@ export function SrsProvider({ children }) {
   const [progress, setProgress] = useState(() => loadJson(PROGRESS_KEY, {}))
   const [reviewLog, setReviewLog] = useState(() => loadJson(LOG_KEY, []))
   const [backups, setBackups] = useState(() => loadJson(BACKUPS_KEY, []))
+  const [manualDecks, setManualDecks] = useState(() => {
+    const stored = loadJson(MANUAL_DECKS_KEY, null)
+    return Array.isArray(stored)
+      ? Array.from(new Set(stored.map((deck) => normalizeDeckName(deck, '')).filter(Boolean)))
+      : []
+  })
   const [practiceDecks, setPracticeDecks] = useState(() => {
     const stored = loadJson(PRACTICE_DECKS_KEY, null)
     return Array.isArray(stored) ? stored.filter((deck) => typeof deck === 'string') : []
@@ -419,10 +432,11 @@ export function SrsProvider({ children }) {
 
   const deckStats = useMemo(() => {
     const byDeck = new Map()
+    const now = Date.now()
 
     for (const card of cards) {
       const state = progress[card.id]
-      const due = !state || (state.dueAt || 0) <= Date.now()
+      const due = !state || (state.dueAt || 0) <= now
       const isNew = !state || state.reps === 0
       const mastered = !!state && state.reps >= 3 && state.intervalDays >= 21
 
@@ -443,8 +457,20 @@ export function SrsProvider({ children }) {
       row.mastered += mastered ? 1 : 0
     }
 
+    for (const deck of manualDecks) {
+      if (!byDeck.has(deck)) {
+        byDeck.set(deck, {
+          deck,
+          total: 0,
+          due: 0,
+          newCards: 0,
+          mastered: 0,
+        })
+      }
+    }
+
     return Array.from(byDeck.values()).sort((a, b) => b.total - a.total)
-  }, [cards, progress])
+  }, [cards, progress, manualDecks])
 
   const reviewStats = useMemo(() => {
     const today = toDayKey(Date.now())
@@ -518,9 +544,11 @@ export function SrsProvider({ children }) {
 
   const clearAllCards = () => {
     setCards([])
+    setManualDecks([])
     setProgress({})
     setReviewLog([])
     saveJson(CARDS_KEY, [])
+    saveJson(MANUAL_DECKS_KEY, [])
     saveJson(PROGRESS_KEY, {})
     saveJson(LOG_KEY, [])
   }
@@ -535,7 +563,7 @@ export function SrsProvider({ children }) {
         const front = cleanText(updates?.front ?? card.front)
         const back = cleanText(updates?.back ?? card.back)
         const examples = cleanExamples(updates?.examples ?? card.examples)
-        const deck = slug(updates?.deck ?? card.deck)
+        const deck = normalizeDeckName(updates?.deck ?? card.deck, card.deck)
 
         if (!front || !back || !deck) {
           return card
@@ -562,6 +590,55 @@ export function SrsProvider({ children }) {
     return changed
   }
 
+  const renameDeck = (fromDeck, toDeck) => {
+    const source = normalizeDeckName(fromDeck, '')
+    const target = normalizeDeckName(toDeck, '')
+    if (!source || !target) return false
+    if (source === target) return true
+
+    const exists = cards.some((card) => card.deck === source) || manualDecks.includes(source)
+    if (!exists) return false
+
+    const nextCards = cards.map((card) =>
+      card.deck === source
+        ? {
+            ...card,
+            deck: target,
+            updatedAt: Date.now(),
+          }
+        : card,
+    )
+
+    const nextPracticeDecks = Array.from(
+      new Set(practiceDecks.map((deck) => (deck === source ? target : deck))),
+    )
+    const nextManualDecks = Array.from(
+      new Set(manualDecks.map((deck) => (deck === source ? target : deck))),
+    )
+
+    setCards(nextCards)
+    setPracticeDecks(nextPracticeDecks)
+    setManualDecks(nextManualDecks)
+    saveJson(CARDS_KEY, nextCards)
+    saveJson(PRACTICE_DECKS_KEY, nextPracticeDecks)
+    saveJson(MANUAL_DECKS_KEY, nextManualDecks)
+    return true
+  }
+
+  const createDeck = (deckName) => {
+    const deck = normalizeDeckName(deckName, '')
+    if (!deck) return false
+
+    const existsInCards = cards.some((card) => card.deck === deck)
+    const existsInManual = manualDecks.includes(deck)
+    if (existsInCards || existsInManual) return false
+
+    const nextManualDecks = [deck, ...manualDecks]
+    setManualDecks(nextManualDecks)
+    saveJson(MANUAL_DECKS_KEY, nextManualDecks)
+    return true
+  }
+
   const deleteCard = (cardId) => {
     const exists = cards.some((card) => card.id === cardId)
     if (!exists) return false
@@ -583,7 +660,11 @@ export function SrsProvider({ children }) {
   }
 
   const setPracticeDeckSelection = (nextDecks) => {
-    const next = Array.isArray(nextDecks) ? nextDecks.filter((deck) => typeof deck === 'string') : []
+    const next = Array.isArray(nextDecks)
+      ? nextDecks
+          .map((deck) => (typeof deck === 'string' ? normalizeDeckName(deck, '') : ''))
+          .filter(Boolean)
+      : []
     setPracticeDecks(next)
     saveJson(PRACTICE_DECKS_KEY, next)
   }
@@ -671,6 +752,8 @@ export function SrsProvider({ children }) {
     importCards,
     clearAllCards,
     updateCard,
+    renameDeck,
+    createDeck,
     deleteCard,
     backups,
     createBackupSnapshot,
