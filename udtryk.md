@@ -1,0 +1,48 @@
+# Udtryk - 
+- "ca te branche?" - "does it ring a bell?" or "are you interested?"
+- "je suis crevé" - "I am exhausted"
+- "avoir la flemme" - "to be too lazy to do something"
+- "ça me saoule" - "that annoys me" or "that pisses me off"
+- "c'est nul" - "that sucks" or "that is rubbish"
+- "c'est génial" - "that's great" or "that's awesome"
+- "c'est dommage" - "that's a pity" or "that's too bad"
+- "ça me fait plaisir" - "that makes me happy" or "that pleases me"
+- "je suis a sec ce mois-ci" - "I am broke this month"
+- "j'ai la pêche" - "I feel great" or "I am full of energy"
+- "j'ai la dalle" - "I am starving" or "I am very hungry"
+- "j'ai un coup de barre" - "I feel suddenly very tired"
+- "je suis débordé" - "I am overwhelmed" or "I am swamped"
+- "je suis à l'ouest" - "I am out of it" or "I am spaced out"
+- "je suis partant" - "I am up for it" or "I am game"
+- "ça me tente" - "I feel like it"
+- "ça me dit rien" - "I don't feel like it"
+- "ça me regarde pas" - "it's none of my business"
+- "c'est pas mon truc" - "it's not my thing" or "I am not into it"
+- "c'est dinque" - "that's crazy" or "that's insane"
+- "j'en peut plus cette chaleur" - "I can't take this heat anymore"
+- "ca déchire" - "that's awesome" or "that's lit"
+- "je pige pas" - "I don't get it" or "I don't understand"
+- "c'est bidon" - "that's bogus" or "that's rubbish"
+- "je me fais chier" - "I am bored" (vulgar) "I am doing shit"
+- "tu pense que il est amareaux d'elle?" - "do you think he is in love with her?", "Oui ca creve les yeux" - "Yes, it's obvious" (lit. "it breaks the eyes")
+- "Tu a l'air crevé (ou épuisé)" - "You look exhausted", "Oui, j'ai un coup de barre" - "Yes, I feel suddenly very tired" 
+- "Je suis claqué" - "I am exhausted" (informal)
+- "C'est pas la joie!" - "It's no fun!" or "It's not a joy!"
+- "Je suis sûr le nerfs" - "I am on edge" or "I am very nervous"
+- "C'est vraiment genant" - "That's really embarrassing" or "That's really awkward"
+- "On se tient au jus" (informal) - "We'll keep each other posted" or "We'll keep in touch"
+- "Je suis pas dans mon assiette" - "I am not feeling well" (lit. "I am not in my plate")
+- "J'ai la tête dans les nuages" - "I have my head in the clouds"
+- "Je suis sur les rotules" - "I am exhausted" (lit. "I am on my knees")
+- "Je suis à bout de souffle" - "I am out of breath" or "I am breathless"
+- "Je suis à cran" - "I am on edge" or "I am stressed out"
+- "Ça me prend la tête" - "It drives me crazy" or "It gets on my nerves"
+- "J'ai du bol" - "I am lucky" (informal)
+- "Je suis vanné" - "I am exhausted" (informal)
+- "Je suis complètement paumé" - "I am lost" (informal)
+- "C'est pas sorcier" - "It's not rocket science"
+- "C'est le bordel" - "It's a mess" (informal)
+- "plats mijotés" - "stewed dishes (simreretter)" (ex: J'adore les plats mijotés en hiver. - I love stewed dishes in winter.)
+- "bague en argent" - "silver ring"
+- "lâche" - "coward" 
+- 

@@ -1,0 +1,311 @@
+.app-shell {
+  min-height: 100vh;
+  background: linear-gradient(160deg, #f4f0e8 0%, #f9f7f2 45%, #ece7dc 100%);
+  color: #1f1f1f;
+}
+
+.topbar {
+  padding: 28px 24px 12px;
+}
+
+.eyebrow {
+  margin: 0;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  letter-spacing: 0.1rem;
+  color: #665f51;
+}
+
+.topbar h1 {
+  margin: 6px 0 0;
+  font-size: 1.9rem;
+  font-weight: 700;
+}
+
+.route-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 24px 20px;
+}
+
+.route-link {
+  text-decoration: none;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: #4f4a40;
+  border: 1px solid #d8d1c3;
+  background: #ffffffa8;
+  font-weight: 600;
+}
+
+.route-link:hover {
+  background: #ffffff;
+}
+
+.route-link-active {
+  background: #264653;
+  color: #f5f3ee;
+  border-color: #264653;
+}
+
+.content {
+  padding: 0 24px 32px;
+}
+
+.page-card {
+  background: #fff;
+  border: 1px solid #e4dece;
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+}
+
+.page-card h2 {
+  margin-top: 0;
+}
+
+.section-title {
+  margin: 20px 0 8px;
+}
+
+.page-list {
+  margin: 10px 0 0;
+  padding-left: 20px;
+}
+
+.compact-list {
+  margin-top: 6px;
+}
+
+.page-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.metric {
+  border: 1px solid #ebe5d7;
+  border-radius: 10px;
+  padding: 12px;
+  background: #faf8f3;
+}
+
+.metric h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+
+.metric p {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.actions-row {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.action-button {
+  appearance: none;
+  border: 1px solid #264653;
+  background: #264653;
+  color: #fff;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.action-button-secondary {
+  background: #fff;
+  color: #264653;
+}
+
+.action-bad {
+  background: #b42318;
+  border-color: #b42318;
+}
+
+.action-warn {
+  background: #9f6b00;
+  border-color: #9f6b00;
+}
+
+.action-good {
+  background: #216e4b;
+  border-color: #216e4b;
+}
+
+.action-easy {
+  background: #17617b;
+  border-color: #17617b;
+}
+
+.study-card {
+  margin-top: 14px;
+  border: 1px solid #e6dfcf;
+  border-radius: 12px;
+  padding: 14px;
+  background: #fcfaf6;
+}
+
+.study-card h3 {
+  margin: 0 0 10px;
+}
+
+.study-label {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08rem;
+  color: #5c5649;
+}
+
+.inline-note {
+  margin-top: 12px;
+  color: #5e5a4f;
+}
+
+.flip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-weight: 600;
+  color: #4f4a40;
+}
+
+.flip-toggle input {
+  width: 16px;
+  height: 16px;
+}
+
+.study-filter-panel {
+  margin-top: 14px;
+  border: 1px solid #ebe5d7;
+  border-radius: 12px;
+  padding: 14px;
+  background: #fbf8f2;
+}
+
+.study-filter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.study-filter-header h3 {
+  margin: 0;
+}
+
+.deck-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.deck-chip {
+  border: 1px solid #d8d1c3;
+  background: #fff;
+  color: #4f4a40;
+  border-radius: 999px;
+  padding: 7px 11px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.deck-chip-active {
+  background: #264653;
+  border-color: #264653;
+  color: #fff;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  margin-top: 10px;
+}
+
+.stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 520px;
+}
+
+.stats-table th,
+.stats-table td {
+  border-bottom: 1px solid #eae3d3;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.deck-edit-toolbar {
+  margin-top: 8px;
+}
+
+.deck-edit-toolbar label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  max-width: 260px;
+}
+
+.deck-edit-toolbar select {
+  border: 1px solid #d8d1c3;
+  border-radius: 10px;
+  padding: 9px 10px;
+  font: inherit;
+  background: #fff;
+}
+
+.card-table td {
+  vertical-align: top;
+}
+
+.inline-input {
+  width: 100%;
+  border: 1px solid #d8d1c3;
+  border-radius: 8px;
+  padding: 8px;
+  font: inherit;
+  background: #fff;
+}
+
+.compact-actions {
+  margin-top: 0;
+}
+
+.card-form {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.card-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.card-form input,
+.card-form textarea,
+.card-form select {
+  border: 1px solid #d8d1c3;
+  border-radius: 10px;
+  padding: 9px 10px;
+  font: inherit;
+  background: #fff;
+}
+
+.file-label {
+  display: inline-flex;
+  align-items: center;
+}

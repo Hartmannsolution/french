@@ -1,0 +1,76 @@
+# Les Phrases
+- "Bien qu’il pleuvait, nous avons décidé de nous promener dans le parc." (Although it was raining, we decided to take a walk in the park.)
+- "Je veux apprendre le français parce que **je prévois d’habiter** à Paris l’année prochaine." (I want to learn French because I plan to live in Paris next year.)
+- "Si j’avais plus de temps, je voyagerais à travers la France." (If I had more time, I would travel across France.)
+- "Je ne me sens pas bien aujourd’hui ; **je crois que j’ai un rhume**." (I don’t feel well today; I think I have a cold.)
+- "Je vais au supermarché pour acheter des légumes et du pain." (I’m going to the supermarket to buy vegetables and bread.)
+- "Elle m’a promis de m’appeler dès qu’elle arrive." (She promised to call me as soon as she arrives.)
+- "Je crois qu’on devrait partir un peu plus tôt pour éviter le trafic." (I think we should leave a bit earlier to avoid traffic.)
+- "J’ai besoin de finir mes devoirs avant que je puisse regarder la télé ce soir." (I need to finish my homework before I can watch TV tonight.)
+- "Si j'avais su que le marché était fermé, Je n'y serais pas allé." (If I had known the market was closed, I wouldn't have gone there.)
+- "Je suis allé au magasin parce que j’avais besoin de lait." (I went to the store because I needed milk.)
+- "Il a oublié ses clés, car il ne pouvait pas ouvrir la porte." (He forgot his keys, so he couldn’t open the door.)
+- “On est restés à la maison parce qu’il pleuvait toute la journée.” (We stayed home because it rained all day.)
+- "J’ai raté le train parce que je suis parti trop tard de chez moi." (I missed the train because I left my house too late.) 
+- "J’ai besoin d’appeler mon ami parce que j’ai oublié de lui raconter les nouvelles." (I need to call my friend because I forgot to tell him the news.)
+- "Je ne suis pas allé à la fête parce que j’étais trop fatigué." (I didn’t go to the party because I was too tired.)
+- "Je suis arrivé à la gare, mais le train était déjà parti." (I arrived at the station, but the train had already left.)
+- "Quand j’étais un enfant, je jouais dehors chaque jour" (When I was a child, I used to play outside every day.)
+- "Avant que mes parents soient revenus" - “before my parents came back”
+- "Il faut que les enfants soient prêts à 8 heures" - “The children must be ready at 8 o’clock”
+- "Bien qu’ils soient fatigués, ils ont continué" - “Although they were tired, they continued”
+- "Je veux que tu sois heureuse." - "I want you to be happy."
+- "Désolé, je suis en retard, le bus avait du retard." - "Sorry, I'm late, the bus was delayed."
+- "Excusez-moi, vous avez ça en plus grand ?" - 
+- "Je peux pas venir ce soir parce que j’ai trop de travail." - "I can't come tonight because I have too much work."
+- "Je suis fatigué aujourd’hui parce que je n’ai pas bien dormi la nuit dernière." - "I am tired today because I did not sleep well last night."
+- "Tu veux te promener cet après-midi" - "Do you want to go for a walk this afternoon?"
+- "Je suis pas encore sûr, mais je crois que je peux venir plus tard" - 
+- "On va prendre un café, il fait super beau" - 
+- "Excusez-moi, où est la station de métro la plus proche" - 
+- "Je suis un peu fatigué, mais je veux quand même sortir." -  
+- "Apres avoir pris des nouvelles l'une de autre" - After having taken news from each other (Having shared whats new)
+- "Y a pas besoin de d'y consacrer 3 heures" - 
+- "On se retrouve à 7 heures devant le resto" - "We'll meet at 7 o'clock in front of the restaurant."
+- "Je peux me tromper, mais je pense qu’on devrait attendre un peu." - "I could be wrong, but I think we should wait a bit."
+- "En y repensant, je crois que j’ai pris la bonne décision" - "Thinking back, I believe I made the right decision."
+- "À ta place, je lui parlerais avant de décider" - "If I were you, I would talk to him before deciding."
+- "Je m’y attendais pas, ça m’a beaucoup surpris." - "I wasn't expecting it, it surprised me a lot."
+- "J'ai la flemme de sortir ce soir." - "I can't be bothered to go out tonight."
+- "Moi, à ta place, je ferais pas ça. " - "If I were you, I wouldn't do that."
+- "Tu peux me passer le pain, s’il te plaît"
+- "Passe-moi le vin, s’il te plaît." ou "Tu me passes le vin, s’il te plaît." - "Pass me the wine, please."
+- "Oui, ça m’est déjà arrivé aussi" - "Yes, that has happened to me too."
+- "Arrête de manger aussi vite, tu vas avoir mal au ventre !" ou "Arrête de manger si vite, sinon tu vas avoir mal au ventre !" - 
+- "Tu peux me verser de l’eau, s’il te plaît" - "Can you pour me some water, please?"
+- "Faut que je nourrisse les poulets ce matin" ou "Je dois donner à manger aux poulets ce matin." - "I have to feed the chickens this morning.
+- "Les vaches sont trop paresseuses aujourd’hui" - "The cows are too lazy today."
+- "N’oublie pas d’arroser les plantes cet après-midi." ou "cet aprèm" for short spoken version - "Don't forget to water the plants this afternoon."
+- "Je suis trop fatigué après avoir nourri tous les animaux." - "I am too tired after feeding all the animals."
+- "Je dois traire les vaches avant le petit déjeuner." - "I have to milk the cows before breakfast."
+- "Assure-toi de vérifier le poulailler s’il y a des œufs" - "Make sure to check the chicken coop for eggs."
+- "Je me sens soulagé après avoir fini tout le travail." - "I feel relieved after finishing all the work."
+- "Il y a des gens qui vont tenir la parole, c'est ne pas ca. - "There are people who will keep their word, it's not that."
+- "Hier, y'avait plus (il n'y avait plus (written)) de place pour le cinema, du coup, j'y suis pas allé." - "Yesterday, there was no more space for the cinema, so I didn't go."
+- "T’inquiète pas, c’est pas la première fois que ça arrive." Ou "ça s’est déjà passé" - "Don't worry, it's not the first time that has happened." Or "That has already happened."
+- "Moi je regarde aussi les panneaux au-dessus de la rayons pour trouver ce que je cherche." - "I also look at the signs above the aisles to find what I'm looking for."
+- "Ca aide beaucoup a gagner du temps" - "It helps a lot to save time."
+- "Je n'ai jamais voulu pas te déranger, mais j'avais besoin de te demander quelque chose." - "I didn't ever want to bother you, but I needed to ask you something."
+- "Vieille mains, qui ont tant travaillé, sont maintenant fatiguées." - "Old hands, that have worked so much, are now tired."
+- "Il l'avait toujours eu, mais il ne l'avait jamais utilisé." - "He had always had it, but he had never used it."
+- "C'est pas parail que d'habitude" - "It's not the same as usual."
+- "Ah bon, c'est pas comme d'habitude?" - "Oh really, it's not like usual?"
+- "En voici une nouvelle" - "Here's a new one" (used when you hear something surprising or unexpected)
+- "On se reparle bientôt." - "We'll talk again soon."
+- "Trier les déchets, c'est important pour l'environnement." - "Sorting waste is important for the environment."
+- "C'est interdit de fumer dans les lieux publics." - "It's forbidden to smoke in public places."
+- "J'ai entendu en eux quelque chose qui ressemblait à" - "I heard in them something that sounded like"
+- "trois jours de suite" - "three days in a row"
+- "ça ne marchera jamais" - "it will never work"
+- "a allumé tant de feux" ou "a ouvert tant de portes" - "has lit so many fires" or "has opened so many doors" 
+- "d'ou il venait" - "where he came from"
+- "J'ai beaucoup apprécié écouter cette histoire." - "I really enjoyed listening to this story."
+- "Excusez-moi de vous déranger, mais je voudrais vous demander." - "Excuse me for bothering you, but I would like to ask you."
+- "Je suis désolé de vous interrompre, mais je voudrais savoir, où je peux acheter un billet de train?" - "I'm sorry to interrupt you, but I would like to know, where can I buy a train ticket?"
+- 
+
