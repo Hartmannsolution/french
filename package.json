@@ -7,9 +7,21 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "server:dev": "node --watch server/src/server.js",
+    "server:start": "node server/src/server.js",
+    "dev:full": "concurrently \"npm run dev\" \"npm run server:dev\"",
+    "mongo:local:start": "./scripts/start-mongo-local.sh",
+    "seed": "node server/src/seed/seed.js",
+    "state:export": "./scripts/export-app-state.sh",
+    "state:import": "./scripts/import-app-state.sh",
+    "state:import:merge": "IMPORT_MODE=merge ./scripts/import-app-state.sh",
+    "test:server": "node --test server/src/**/*.test.js"
   },
   "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "mongoose": "^8.15.1",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-router-dom": "^7.15.1"
@@ -19,10 +31,12 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
+    "concurrently": "^9.2.1",
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
+    "supertest": "^7.1.1",
     "vite": "^8.0.12"
   }
 }

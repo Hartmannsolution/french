@@ -41,8 +41,8 @@ export default function DecksPage() {
     setEditDeck('')
   }
 
-  const saveEdit = (cardId) => {
-    const ok = updateCard(cardId, {
+  const saveEdit = async (cardId) => {
+    const ok = await updateCard(cardId, {
       front: editFront,
       back: editBack,
       examples: editExamples,
@@ -56,11 +56,11 @@ export default function DecksPage() {
     setEditingId('')
   }
 
-  const removeCard = (cardId) => {
+  const removeCard = async (cardId) => {
     const ok = window.confirm('Delete this card permanently?')
     if (!ok) return
 
-    const deleted = deleteCard(cardId)
+    const deleted = await deleteCard(cardId)
     if (!deleted) {
       setStatus('Could not delete the card.')
       return
@@ -73,10 +73,10 @@ export default function DecksPage() {
     setStatus('Card deleted.')
   }
 
-  const addToSelectedDeck = (event) => {
+  const addToSelectedDeck = async (event) => {
     event.preventDefault()
     const targetDeck = activeDeck || 'custom'
-    const ok = addCard({
+    const ok = await addCard({
       front: newFront,
       back: newBack,
       examples: newExamples,
@@ -94,7 +94,7 @@ export default function DecksPage() {
     setStatus(`New card added to ${targetDeck}.`)
   }
 
-  const onRenameDeck = () => {
+  const onRenameDeck = async () => {
     if (!renamingDeck) {
       setStatus('No deck selected for renaming.')
       return
@@ -106,7 +106,7 @@ export default function DecksPage() {
       return
     }
 
-    const ok = renameDeck(renamingDeck, target)
+    const ok = await renameDeck(renamingDeck, target)
     if (!ok) {
       setStatus('Could not rename deck. A deck with that name may already exist.')
       return
@@ -129,8 +129,8 @@ export default function DecksPage() {
     setRenameDeckName('')
   }
 
-  const onCreateDeck = () => {
-    const created = createDeck(newDeckName)
+  const onCreateDeck = async () => {
+    const created = await createDeck(newDeckName)
     if (!created) {
       setStatus('Could not create deck. Name may be empty or already used.')
       return

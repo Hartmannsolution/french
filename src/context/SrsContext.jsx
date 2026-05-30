@@ -1,741 +1,316 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import cleanStableData from '../../french_spaced_repetition_clean_stable.json'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/apiClient.js'
 
-const CARDS_KEY = 'french_srs_cards_v1'
-const PROGRESS_KEY = 'french_srs_progress_v1'
-const LOG_KEY = 'french_srs_review_log_v1'
-const LEGACY_USER_CARDS_KEY = 'french_srs_user_cards_v1'
-const BACKUPS_KEY = 'french_srs_backups_v1'
-const PRACTICE_DECKS_KEY = 'french_srs_practice_decks_v1'
-const MANUAL_DECKS_KEY = 'french_srs_manual_decks_v1'
-const BACKUP_INTERVAL_MS = 15 * 60 * 1000
 const BACKUP_RETENTION = 20
 
 const SrsContext = createContext(null)
 
-function slug(value) {
-  return String(value)
-    .toLowerCase()
-    .replace(/\.md$/i, '')
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
+function normalizeDeckStats(rows) {
+  return (rows || []).map((deck) => ({
+    id: String(deck._id),
+    deck: deck.name,
+    total: Number(deck.total || 0),
+    due: Number(deck.due || 0),
+    newCards: Number(deck.newCards || 0),
+    mastered: Number(deck.mastered || 0),
+  }))
 }
 
-function cleanText(text) {
-  if (!text) return ''
-  let value = String(text)
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/__(.*?)__/g, '$1')
-    .replace(/\s+/g, ' ')
-    .trim()
-
-  value = value.replace(/^[-*]\s+/, '').trim()
-
-  for (;;) {
-    const unwrapped = value
-      .replace(/^"(.*)"$/, '$1')
-      .replace(/^“(.*)”$/, '$1')
-      .replace(/^'(.*)'$/, '$1')
-      .trim()
-    if (unwrapped === value) break
-    value = unwrapped
-  }
-
-  return value
+function mapCards(rows, deckNameById) {
+  return (rows || []).map((card) => ({
+    id: String(card._id),
+    front: card.front || '',
+    back: card.back || '',
+    examples: card.examples || '',
+    deck: deckNameById.get(String(card.deckId)) || 'unknown',
+    section: card.section || 'root',
+    sourceName: card.sourceName || 'local_collection',
+    line: Number(card.sourceLine || 0),
+    type: card.type || 'stored',
+    createdAt: card.createdAt ? new Date(card.createdAt).getTime() : Date.now(),
+    updatedAt: card.updatedAt ? new Date(card.updatedAt).getTime() : undefined,
+  }))
 }
 
-function normalizeDeckName(value, fallback = 'custom') {
-  const cleaned = cleanText(value)
-  return cleaned || fallback
+function toDeckMaps(deckStats) {
+  const byName = new Map()
+  const byId = new Map()
+  for (const deck of deckStats) {
+    byName.set(deck.deck, deck.id)
+    byId.set(deck.id, deck.deck)
+  }
+  return { byName, byId }
 }
 
-function splitBilingual(text) {
-  const cleaned = cleanText(text)
-  const match = cleaned.match(/^(.*?)\s[-–—]\s(.*)$/)
-  if (!match) return null
-  return {
-    front: cleanText(match[1]),
-    back: cleanText(match[2]),
-  }
-}
-
-function splitBackAndExamples(backText) {
-  const cleanedBack = cleanText(backText)
-  const exMatch = cleanedBack.match(/^(.*?)(?:\s*\(?\s*(?:ex\.?|example\(?s?\)?)\s*:\s*)(.*)$/i)
-  if (!exMatch) {
-    return {
-      back: cleanedBack,
-      examples: '',
-    }
-  }
-
-  return {
-    back: cleanText(exMatch[1]),
-    examples: cleanExamples(exMatch[2].replace(/\)?\s*$/, '')),
-  }
-}
-
-function cleanExamples(text) {
-  return cleanText(text)
-    .replace(/^-\s*/, '')
-    .trim()
-}
-
-function isHeaderRow(cells) {
-  const joined = cells.join(' | ').toLowerCase()
-  return (
-    joined.includes('french word/phrase') ||
-    joined.includes('english translation') ||
-    joined.includes('expression française') ||
-    joined.includes('traduction anglaise') ||
-    joined.includes('usage examples') ||
-    joined.includes('danish | french')
-  )
-}
-
-function isSingleWordFront(front) {
-  const value = cleanText(front)
-  if (!value) return false
-  return value.split(/\s+/).length === 1
-}
-
-function resolveDeck(sourceName, front) {
-  const baseDeck = slug(sourceName)
-  if (baseDeck === 'lexpressions' && isSingleWordFront(front)) {
-    return 'mots'
-  }
-  return baseDeck
-}
-
-function toCard(sourceName, sectionPath, item, index) {
-  const sourceDeck = slug(sourceName)
-  const section = slug(sectionPath.join('_') || 'root')
-
-  const base = {
-    id: item.id || `${sourceDeck}_${item.line || 0}_${index}`,
-    deck: sourceDeck,
-    section,
-    sourceName,
-    line: item.line,
-    type: item.type,
-  }
-
-  if (item.prompt && item.answer) {
-    const parsed = splitBackAndExamples(item.answer)
-    return {
-      ...base,
-      front: cleanText(item.prompt),
-      back: parsed.back,
-      examples: cleanExamples(item.examples || parsed.examples),
-      deck: resolveDeck(sourceName, cleanText(item.prompt)),
-    }
-  }
-
-  if (item.type === 'table_row' && Array.isArray(item.cells)) {
-    const cells = item.cells.map(cleanText).filter(Boolean)
-    if (cells.length < 2 || isHeaderRow(cells)) return null
-
-    if (cells.length >= 7) {
-      const back = [
-        `je: ${cells[1] || '-'}`,
-        `tu: ${cells[2] || '-'}`,
-        `il/elle/on: ${cells[3] || '-'}`,
-        `nous: ${cells[4] || '-'}`,
-        `vous: ${cells[5] || '-'}`,
-        `ils/elles: ${cells[6] || '-'}`,
-      ].join(' | ')
-      return {
-        ...base,
-        front: cells[0],
-        back,
-        examples: cleanExamples(cells[7] || ''),
-        deck: resolveDeck(sourceName, cells[0]),
-      }
-    }
-
-    if (cells.length >= 3) {
-      return {
-        ...base,
-        front: cells[0],
-        back: cells[1],
-        examples: cleanExamples(cells.slice(2).join(' | ')),
-        deck: resolveDeck(sourceName, cells[0]),
-      }
-    }
-
-    return {
-      ...base,
-      front: cells[0],
-      back: cells[1],
-      examples: '',
-      deck: resolveDeck(sourceName, cells[0]),
-    }
-  }
-
-  if (item.text) {
-    const parsed = splitBilingual(item.text)
-    if (!parsed) return null
-    return {
-      ...base,
-      front: parsed.front,
-      back: parsed.back,
-      examples: '',
-      deck: resolveDeck(sourceName, parsed.front),
-    }
-  }
-
-  return null
-}
-
-function buildCards(data) {
-  if (Array.isArray(data?.cards)) {
-    return data.cards
-      .map((card) => normalizeStoredCard(card, 'clean_stable'))
-      .filter(Boolean)
-      .filter((card) => !card.front.includes('\\1') && !card.back.includes('\\1') && !card.examples.includes('\\1'))
-  }
-
-  const cards = []
-  for (const source of data.sources || []) {
-    for (const section of source.sections || []) {
-      section.items.forEach((item, index) => {
-        const card = toCard(source.filename, section.heading_path || [], item, index)
-        if (!card) return
-        if (!card.front || !card.back) return
-        if (card.front.includes('\\1') || card.back.includes('\\1')) return
-        cards.push(card)
-      })
-    }
-  }
-  return cards
-}
-
-function loadJson(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key)
-    if (!raw) return fallback
-    return JSON.parse(raw)
-  } catch {
-    return fallback
-  }
-}
-
-function saveJson(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    // no-op
-  }
-}
-
-function normalizeInputCard(card) {
-  const front = cleanText(card?.front)
-  const back = cleanText(card?.back)
-  const examples = cleanExamples(card?.examples || '')
-  if (!front || !back) return null
-
-  return {
-    id: card?.id || `user_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    front,
-    back,
-    examples,
-    deck: normalizeDeckName(card?.deck || 'custom'),
-    section: slug(card?.section || 'user_added'),
-    sourceName: card?.sourceName || 'local_collection',
-    line: 0,
-    type: card?.type || 'user_basic',
-    createdAt: card?.createdAt || Date.now(),
-  }
-}
-
-function normalizeStoredCard(card, fallbackType = 'stored') {
-  const front = cleanText(card?.front)
-  const back = cleanText(card?.back)
-  const examples = cleanExamples(card?.examples || '')
-  if (!front || !back) return null
-
-  const id = card?.id || `card_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
-  return {
-    id,
-    front,
-    back,
-    examples,
-    deck: normalizeDeckName(card?.deck || 'custom'),
-    section: slug(card?.section || 'root'),
-    sourceName: card?.sourceName || 'local_collection',
-    line: Number(card?.line || 0),
-    type: card?.type || fallbackType,
-    createdAt: card?.createdAt || Date.now(),
-  }
-}
-
-function mergeById(cards) {
-  const map = new Map()
-  for (const card of cards) {
-    if (!card?.id) continue
-    map.set(card.id, card)
-  }
-  return Array.from(map.values())
-}
-
-function buildInitialCards() {
-  const persisted = loadJson(CARDS_KEY, null)
-  if (Array.isArray(persisted) && persisted.length > 0) {
-    const normalized = persisted
-      .map((card) => normalizeStoredCard(card))
-      .filter(Boolean)
-      .filter((card) => !card.front.includes('\\1') && !card.back.includes('\\1'))
-
-    const sourceCards = buildCards(cleanStableData)
-    const sourceById = new Map(sourceCards.map((card) => [card.id, card]))
-    const existingIds = new Set(normalized.map((card) => card.id))
-
-    const migrated = normalized.map((card) => {
-      const sourceCard = sourceById.get(card.id)
-      if (!sourceCard) return card
-      return {
-        ...card,
-        front: sourceCard.front,
-        back: sourceCard.back,
-        examples: sourceCard.examples || '',
-        // Preserve user deck moves/renames across reloads.
-        deck: normalizeDeckName(card.deck, sourceCard.deck),
-        section: sourceCard.section,
-        type: sourceCard.type,
-        line: sourceCard.line,
-        sourceName: sourceCard.sourceName,
-      }
-    })
-
-    const missingSourceCards = sourceCards.filter((card) => !existingIds.has(card.id))
-    const next = [...migrated, ...missingSourceCards]
-    saveJson(CARDS_KEY, next)
-    return next
-  }
-
-  const baseCards = buildCards(cleanStableData)
-  const legacyUserCards = loadJson(LEGACY_USER_CARDS_KEY, [])
-    .map((card) => normalizeInputCard(card))
-    .filter(Boolean)
-
-  const seeded = mergeById([...baseCards, ...legacyUserCards])
-  saveJson(CARDS_KEY, seeded)
-  return seeded
-}
-
-function buildSnapshot({ cards, progress, reviewLog }) {
-  return {
-    version: 1,
-    createdAt: new Date().toISOString(),
-    data: {
-      [CARDS_KEY]: cards,
-      [PROGRESS_KEY]: progress,
-      [LOG_KEY]: reviewLog,
-    },
-  }
-}
-
-function computeNextState(prevState, grade) {
-  const now = Date.now()
-  const ease = prevState?.ease || 2.5
-  const intervalDays = prevState?.intervalDays || 0
-  const reps = prevState?.reps || 0
-  const lapses = prevState?.lapses || 0
-
-  let nextEase = ease
-  let nextInterval = intervalDays
-  let nextLapses = lapses
-
-  if (grade === 'again') {
-    nextEase = Math.max(1.3, ease - 0.2)
-    nextInterval = 1
-    nextLapses += 1
-  } else if (grade === 'hard') {
-    nextEase = Math.max(1.3, ease - 0.15)
-    nextInterval = reps === 0 ? 1 : Math.max(1, Math.round(intervalDays * 1.2))
-  } else if (grade === 'good') {
-    nextInterval = reps === 0 ? 2 : Math.max(1, Math.round(intervalDays * ease))
-  } else {
-    nextEase = ease + 0.05
-    nextInterval = reps === 0 ? 4 : Math.max(2, Math.round(intervalDays * (ease + 0.25)))
-  }
-
-  return {
-    ease: Number(nextEase.toFixed(2)),
-    intervalDays: nextInterval,
-    reps: reps + 1,
-    lapses: nextLapses,
-    dueAt: now + nextInterval * 24 * 60 * 60 * 1000,
-    lastGrade: grade,
-    lastReviewedAt: now,
-  }
-}
-
-function toDayKey(ts) {
-  return new Date(ts).toISOString().slice(0, 10)
-}
-
-function computeStreak(log) {
-  const byDay = new Set(log.map((entry) => entry.day))
-  let streak = 0
-  const date = new Date()
-
-  for (;;) {
-    const key = date.toISOString().slice(0, 10)
-    if (!byDay.has(key)) break
-    streak += 1
-    date.setDate(date.getDate() - 1)
-  }
-
-  return streak
+function isNonEmptyText(value) {
+  return String(value || '').trim().length > 0
 }
 
 export function SrsProvider({ children }) {
-  const [cards, setCards] = useState(() => buildInitialCards())
-  const [progress, setProgress] = useState(() => loadJson(PROGRESS_KEY, {}))
-  const [reviewLog, setReviewLog] = useState(() => loadJson(LOG_KEY, []))
-  const [backups, setBackups] = useState(() => loadJson(BACKUPS_KEY, []))
-  const [manualDecks, setManualDecks] = useState(() => {
-    const stored = loadJson(MANUAL_DECKS_KEY, null)
-    return Array.isArray(stored)
-      ? Array.from(new Set(stored.map((deck) => normalizeDeckName(deck, '')).filter(Boolean)))
+  const [cards, setCards] = useState([])
+  const [dueCards, setDueCards] = useState([])
+  const [practiceDueCards, setPracticeDueCards] = useState([])
+  const [deckStats, setDeckStats] = useState([])
+  const [practiceDecks, setPracticeDecks] = useState([])
+  const [reviewStats, setReviewStats] = useState({
+    reviewedToday: 0,
+    retentionRate: 0,
+    streak: 0,
+    totalReviews: 0,
+  })
+  const [backups, setBackups] = useState([])
+  const [progress] = useState({})
+
+  const deckMaps = useMemo(() => toDeckMaps(deckStats), [deckStats])
+
+  const refreshQueues = useCallback(
+    async (selectedDeckNames = practiceDecks, currentDeckStats = deckStats) => {
+      const localMaps = toDeckMaps(currentDeckStats)
+      const selectedDeckIds = selectedDeckNames
+        .map((name) => localMaps.byName.get(name))
+        .filter(Boolean)
+
+      const allQueue = await apiGet('/review-queue')
+      const filteredQueue = selectedDeckIds.length
+        ? await apiGet('/review-queue', { deckId: selectedDeckIds })
+        : allQueue
+
+      setDueCards(mapCards(allQueue.items || [], localMaps.byId))
+      setPracticeDueCards(mapCards(filteredQueue.items || [], localMaps.byId))
+    },
+    [practiceDecks, deckStats],
+  )
+
+  const refreshAll = useCallback(async () => {
+    const [decksRes, cardsRes, statsRes, settingsRes] = await Promise.all([
+      apiGet('/decks', { includeStats: 'true' }),
+      apiGet('/cards', { limit: 5000, sort: 'updatedAt', order: 'desc' }),
+      apiGet('/stats/overview'),
+      apiGet('/settings'),
+    ])
+
+    const nextDeckStats = normalizeDeckStats(decksRes)
+    const maps = toDeckMaps(nextDeckStats)
+
+    setDeckStats(nextDeckStats)
+    setCards(mapCards(cardsRes, maps.byId))
+
+    const selectedDeckIds = Array.isArray(settingsRes.practiceDeckIds)
+      ? settingsRes.practiceDeckIds.map((id) => String(id))
       : []
-  })
-  const [practiceDecks, setPracticeDecks] = useState(() => {
-    const stored = loadJson(PRACTICE_DECKS_KEY, null)
-    return Array.isArray(stored) ? stored.filter((deck) => typeof deck === 'string') : []
-  })
+    const selectedDeckNames = selectedDeckIds
+      .map((id) => maps.byId.get(id))
+      .filter(Boolean)
+
+    setPracticeDecks(selectedDeckNames)
+    setReviewStats({
+      reviewedToday: Number(statsRes.reviewedToday || 0),
+      retentionRate: Number(statsRes.retentionRate || 0),
+      streak: Number(statsRes.currentStreak || 0),
+      totalReviews: Number(statsRes.totalReviews || 0),
+    })
+
+    const allQueue = await apiGet('/review-queue')
+    const filteredQueue = selectedDeckIds.length
+      ? await apiGet('/review-queue', { deckId: selectedDeckIds })
+      : allQueue
+
+    setDueCards(mapCards(allQueue.items || [], maps.byId))
+    setPracticeDueCards(mapCards(filteredQueue.items || [], maps.byId))
+  }, [])
 
   useEffect(() => {
-    saveJson(CARDS_KEY, cards)
-  }, [cards])
-
-  const dueCards = useMemo(() => {
-    const now = Date.now()
-    return cards
-      .filter((card) => {
-        const state = progress[card.id]
-        return !state || (state.dueAt || 0) <= now
-      })
-      .sort((a, b) => {
-        const aDue = progress[a.id]?.dueAt || 0
-        const bDue = progress[b.id]?.dueAt || 0
-        return aDue - bDue
-      })
-  }, [cards, progress])
-
-  const practiceDueCards = useMemo(() => {
-    if (practiceDecks.length === 0) return dueCards
-    const selected = new Set(practiceDecks)
-    return dueCards.filter((card) => selected.has(card.deck))
-  }, [dueCards, practiceDecks])
-
-  const deckStats = useMemo(() => {
-    const byDeck = new Map()
-    const now = Date.now()
-
-    for (const card of cards) {
-      const state = progress[card.id]
-      const due = !state || (state.dueAt || 0) <= now
-      const isNew = !state || state.reps === 0
-      const mastered = !!state && state.reps >= 3 && state.intervalDays >= 21
-
-      if (!byDeck.has(card.deck)) {
-        byDeck.set(card.deck, {
-          deck: card.deck,
-          total: 0,
-          due: 0,
-          newCards: 0,
-          mastered: 0,
-        })
-      }
-
-      const row = byDeck.get(card.deck)
-      row.total += 1
-      row.due += due ? 1 : 0
-      row.newCards += isNew ? 1 : 0
-      row.mastered += mastered ? 1 : 0
-    }
-
-    for (const deck of manualDecks) {
-      if (!byDeck.has(deck)) {
-        byDeck.set(deck, {
-          deck,
-          total: 0,
-          due: 0,
-          newCards: 0,
-          mastered: 0,
-        })
-      }
-    }
-
-    return Array.from(byDeck.values()).sort((a, b) => b.total - a.total)
-  }, [cards, progress, manualDecks])
-
-  const reviewStats = useMemo(() => {
-    const today = toDayKey(Date.now())
-    const reviewedToday = reviewLog.filter((entry) => entry.day === today).length
-    const successful = reviewLog.filter((entry) => entry.grade !== 'again').length
-    const retentionRate = reviewLog.length ? Math.round((successful / reviewLog.length) * 100) : 0
-    return {
-      reviewedToday,
-      retentionRate,
-      streak: computeStreak(reviewLog),
-      totalReviews: reviewLog.length,
-    }
-  }, [reviewLog])
-
-  const gradeCard = (cardId, grade) => {
-    setProgress((prev) => {
-      const next = {
-        ...prev,
-        [cardId]: computeNextState(prev[cardId], grade),
-      }
-      saveJson(PROGRESS_KEY, next)
-      return next
+    refreshAll().catch((error) => {
+      console.error('Failed to load SRS data:', error)
     })
+  }, [refreshAll])
 
-    setReviewLog((prev) => {
-      const entry = { cardId, grade, at: Date.now(), day: toDayKey(Date.now()) }
-      const next = [entry, ...prev].slice(0, 5000)
-      saveJson(LOG_KEY, next)
-      return next
-    })
-  }
+  const ensureDeckId = useCallback(
+    async (deckName) => {
+      const trimmed = String(deckName || '').trim()
+      if (!trimmed) return null
+      const existing = deckMaps.byName.get(trimmed)
+      if (existing) return existing
+      const created = await apiPost('/decks', { name: trimmed })
+      await refreshAll()
+      return String(created._id)
+    },
+    [deckMaps.byName, refreshAll],
+  )
 
-  const resetProgress = () => {
-    setProgress({})
-    setReviewLog([])
-    saveJson(PROGRESS_KEY, {})
-    saveJson(LOG_KEY, [])
-  }
+  const setPracticeDeckSelection = useCallback(
+    async (nextDeckNames) => {
+      const names = Array.isArray(nextDeckNames)
+        ? nextDeckNames.map((name) => String(name || '').trim()).filter(Boolean)
+        : []
+      const ids = names.map((name) => deckMaps.byName.get(name)).filter(Boolean)
 
-  const addCard = ({ front, back, examples, deck }) => {
-    const normalized = normalizeInputCard({ front, back, examples, deck })
-    if (!normalized) return false
+      await apiPatch('/settings', { practiceDeckIds: ids })
+      setPracticeDecks(names)
+      await refreshQueues(names)
+    },
+    [deckMaps.byName, refreshQueues],
+  )
 
-    setCards((prev) => {
-      const next = [normalized, ...prev]
-      saveJson(CARDS_KEY, next)
-      return next
-    })
-    return true
-  }
-
-  const importCards = (rawCards) => {
-    const prepared = Array.isArray(rawCards)
-      ? rawCards.map(normalizeInputCard).filter(Boolean)
-      : []
-
-    if (prepared.length === 0) return 0
-
-    setCards((prev) => {
-      const byId = new Map(prev.map((card) => [card.id, card]))
-      for (const card of prepared) {
-        byId.set(card.id, card)
+  const gradeCard = useCallback(
+    async (cardId, grade) => {
+      try {
+        await apiPost('/reviews', { cardId, grade })
+        await refreshAll()
+        return true
+      } catch (error) {
+        console.warn('gradeCard failed:', error)
+        return false
       }
-      const next = Array.from(byId.values())
-      saveJson(CARDS_KEY, next)
-      return next
-    })
+    },
+    [refreshAll, refreshQueues],
+  )
 
-    return prepared.length
-  }
+  const resetProgress = useCallback(async () => {
+    await apiDelete('/review-progress')
+    await refreshAll()
+  }, [refreshAll])
 
-  const clearAllCards = () => {
-    setCards([])
-    setManualDecks([])
-    setProgress({})
-    setReviewLog([])
-    saveJson(CARDS_KEY, [])
-    saveJson(MANUAL_DECKS_KEY, [])
-    saveJson(PROGRESS_KEY, {})
-    saveJson(LOG_KEY, [])
-  }
+  const addCard = useCallback(
+    async ({ front, back, examples, deck }) => {
+      if (!isNonEmptyText(front) || !isNonEmptyText(back)) return false
 
-  const updateCard = (cardId, updates) => {
-    let changed = false
-
-    setCards((prev) => {
-      const next = prev.map((card) => {
-        if (card.id !== cardId) return card
-
-        const front = cleanText(updates?.front ?? card.front)
-        const back = cleanText(updates?.back ?? card.back)
-        const examples = cleanExamples(updates?.examples ?? card.examples)
-        const deck = normalizeDeckName(updates?.deck ?? card.deck, card.deck)
-
-        if (!front || !back || !deck) {
-          return card
-        }
-
-        changed = true
-        return {
-          ...card,
+      try {
+        const deckId = await ensureDeckId(deck || 'custom')
+        if (!deckId) return false
+        await apiPost('/cards', {
+          deckId,
           front,
           back,
-          examples,
-          deck,
-          updatedAt: Date.now(),
-        }
-      })
-
-      if (changed) {
-        saveJson(CARDS_KEY, next)
+          examples: examples || '',
+        })
+        await refreshAll()
+        return true
+      } catch (error) {
+        console.warn('addCard failed:', error)
+        return false
       }
+    },
+    [ensureDeckId, refreshAll],
+  )
 
-      return next
-    })
+  const importCards = useCallback(
+    async (rawCards) => {
+      const list = Array.isArray(rawCards) ? rawCards : []
+      let imported = 0
+      for (const card of list) {
+        const ok = await addCard(card)
+        if (ok) imported += 1
+      }
+      return imported
+    },
+    [addCard],
+  )
 
-    return changed
-  }
+  const clearAllCards = useCallback(async () => {
+    await apiDelete('/cards', { all: 'true' })
+    await refreshAll()
+  }, [refreshAll])
 
-  const renameDeck = (fromDeck, toDeck) => {
-    const source = normalizeDeckName(fromDeck, '')
-    const target = normalizeDeckName(toDeck, '')
-    if (!source || !target) return false
-    if (source === target) return true
+  const updateCard = useCallback(
+    async (cardId, updates) => {
+      try {
+        const payload = {}
+        if (updates.front !== undefined) {
+          if (!isNonEmptyText(updates.front)) return false
+          payload.front = updates.front
+        }
+        if (updates.back !== undefined) {
+          if (!isNonEmptyText(updates.back)) return false
+          payload.back = updates.back
+        }
+        if (updates.examples !== undefined) {
+          payload.examples = updates.examples || ''
+        }
+        if (updates.deck !== undefined) {
+          const deckId = await ensureDeckId(updates.deck)
+          if (!deckId) return false
+          payload.deckId = deckId
+        }
+        await apiPatch(`/cards/${cardId}`, payload)
+        await refreshAll()
+        return true
+      } catch (error) {
+        console.warn('updateCard failed:', error)
+        return false
+      }
+    },
+    [ensureDeckId, refreshAll],
+  )
 
-    const exists = cards.some((card) => card.deck === source) || manualDecks.includes(source)
-    if (!exists) return false
+  const renameDeck = useCallback(
+    async (fromDeck, toDeck) => {
+      try {
+        const deckId = deckMaps.byName.get(fromDeck)
+        if (!deckId || !isNonEmptyText(toDeck)) return false
+        await apiPatch(`/decks/${deckId}`, { name: toDeck })
+        await refreshAll()
+        return true
+      } catch (error) {
+        console.warn('renameDeck failed:', error)
+        return false
+      }
+    },
+    [deckMaps.byName, refreshAll],
+  )
 
-    const nextCards = cards.map((card) =>
-      card.deck === source
-        ? {
-            ...card,
-            deck: target,
-            updatedAt: Date.now(),
-          }
-        : card,
-    )
+  const createDeck = useCallback(
+    async (deckName) => {
+      try {
+        if (!isNonEmptyText(deckName)) return false
+        await apiPost('/decks', { name: deckName })
+        await refreshAll()
+        return true
+      } catch (error) {
+        console.warn('createDeck failed:', error)
+        return false
+      }
+    },
+    [refreshAll],
+  )
 
-    const nextPracticeDecks = Array.from(
-      new Set(practiceDecks.map((deck) => (deck === source ? target : deck))),
-    )
-    const nextManualDecks = Array.from(
-      new Set(manualDecks.map((deck) => (deck === source ? target : deck))),
-    )
+  const deleteCard = useCallback(
+    async (cardId) => {
+      try {
+        await apiDelete(`/cards/${cardId}`)
+        await refreshAll()
+        return true
+      } catch (error) {
+        console.warn('deleteCard failed:', error)
+        return false
+      }
+    },
+    [refreshAll],
+  )
 
-    setCards(nextCards)
-    setPracticeDecks(nextPracticeDecks)
-    setManualDecks(nextManualDecks)
-    saveJson(CARDS_KEY, nextCards)
-    saveJson(PRACTICE_DECKS_KEY, nextPracticeDecks)
-    saveJson(MANUAL_DECKS_KEY, nextManualDecks)
-    return true
-  }
-
-  const createDeck = (deckName) => {
-    const deck = normalizeDeckName(deckName, '')
-    if (!deck) return false
-
-    const existsInCards = cards.some((card) => card.deck === deck)
-    const existsInManual = manualDecks.includes(deck)
-    if (existsInCards || existsInManual) return false
-
-    const nextManualDecks = [deck, ...manualDecks]
-    setManualDecks(nextManualDecks)
-    saveJson(MANUAL_DECKS_KEY, nextManualDecks)
-    return true
-  }
-
-  const deleteCard = (cardId) => {
-    const exists = cards.some((card) => card.id === cardId)
-    if (!exists) return false
-
-    const nextCards = cards.filter((card) => card.id !== cardId)
-    const nextProgress = Object.fromEntries(
-      Object.entries(progress).filter(([key]) => key !== cardId),
-    )
-    const nextReviewLog = reviewLog.filter((entry) => entry.cardId !== cardId)
-
-    setCards(nextCards)
-    setProgress(nextProgress)
-    setReviewLog(nextReviewLog)
-    saveJson(CARDS_KEY, nextCards)
-    saveJson(PROGRESS_KEY, nextProgress)
-    saveJson(LOG_KEY, nextReviewLog)
-
-    return true
-  }
-
-  const setPracticeDeckSelection = (nextDecks) => {
-    const next = Array.isArray(nextDecks)
-      ? nextDecks
-          .map((deck) => (typeof deck === 'string' ? normalizeDeckName(deck, '') : ''))
-          .filter(Boolean)
-      : []
-    setPracticeDecks(next)
-    saveJson(PRACTICE_DECKS_KEY, next)
-  }
-
-  const createBackupSnapshot = () => {
-    const snapshot = buildSnapshot({ cards, progress, reviewLog })
-    setBackups((prev) => {
-      const next = [snapshot, ...prev].slice(0, BACKUP_RETENTION)
-      saveJson(BACKUPS_KEY, next)
-      return next
-    })
+  const createBackupSnapshot = useCallback(async () => {
+    const snapshot = await apiGet('/export')
+    setBackups((prev) => [snapshot, ...prev].slice(0, BACKUP_RETENTION))
     return snapshot
-  }
+  }, [])
 
-  const restoreLatestBackup = () => {
+  const restoreLatestBackup = useCallback(async () => {
     const latest = backups[0]
-    if (!latest?.data) return false
-
-    const nextCards = Array.isArray(latest.data[CARDS_KEY])
-      ? latest.data[CARDS_KEY].map((card) => normalizeStoredCard(card)).filter(Boolean)
-      : mergeById([
-          ...buildCards(cleanStableData),
-          ...(latest.data[LEGACY_USER_CARDS_KEY] || []).map((card) => normalizeInputCard(card)).filter(Boolean),
-        ])
-
-    const nextProgress = latest.data[PROGRESS_KEY] || {}
-    const nextReviewLog = latest.data[LOG_KEY] || []
-
-    setCards(nextCards)
-    setProgress(nextProgress)
-    setReviewLog(nextReviewLog)
-    saveJson(CARDS_KEY, nextCards)
-    saveJson(PROGRESS_KEY, nextProgress)
-    saveJson(LOG_KEY, nextReviewLog)
+    if (!latest) return false
+    await apiPost('/import', latest)
+    await refreshAll()
     return true
-  }
+  }, [backups, refreshAll])
 
-  const restoreFromSnapshot = (snapshot) => {
-    if (!snapshot?.data) return false
-
-    const nextCards = Array.isArray(snapshot.data[CARDS_KEY])
-      ? snapshot.data[CARDS_KEY].map((card) => normalizeStoredCard(card)).filter(Boolean)
-      : mergeById([
-          ...buildCards(cleanStableData),
-          ...(snapshot.data[LEGACY_USER_CARDS_KEY] || []).map((card) => normalizeInputCard(card)).filter(Boolean),
-        ])
-
-    const nextProgress = snapshot.data[PROGRESS_KEY] || {}
-    const nextReviewLog = snapshot.data[LOG_KEY] || []
-
-    setCards(nextCards)
-    setProgress(nextProgress)
-    setReviewLog(nextReviewLog)
-    saveJson(CARDS_KEY, nextCards)
-    saveJson(PROGRESS_KEY, nextProgress)
-    saveJson(LOG_KEY, nextReviewLog)
-    return true
-  }
-
-  useEffect(() => {
-    const intervalId = setInterval(() => {
-      const snapshot = buildSnapshot({ cards, progress, reviewLog })
-      setBackups((prev) => {
-        const next = [snapshot, ...prev].slice(0, BACKUP_RETENTION)
-        saveJson(BACKUPS_KEY, next)
-        return next
-      })
-    }, BACKUP_INTERVAL_MS)
-
-    return () => clearInterval(intervalId)
-  }, [cards, progress, reviewLog])
+  const restoreFromSnapshot = useCallback(
+    async (snapshot) => {
+      if (!snapshot) return false
+      await apiPost('/import', snapshot)
+      await refreshAll()
+      return true
+    },
+    [refreshAll],
+  )
 
   const value = {
     cards,

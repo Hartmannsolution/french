@@ -66,9 +66,9 @@ export default function StudyPage() {
     setEditStatus('')
   }
 
-  const onGrade = (grade) => {
+  const onGrade = async (grade) => {
     if (!current) return
-    gradeCard(current.id, grade)
+    await gradeCard(current.id, grade)
     setRevealed(false)
     setIsEditingCard(false)
     setEditStatus('')
@@ -101,9 +101,9 @@ export default function StudyPage() {
     setEditStatus('')
   }
 
-  const saveEditedCard = () => {
+  const saveEditedCard = async () => {
     if (!current) return
-    const updated = updateCard(current.id, {
+    const updated = await updateCard(current.id, {
       front: frontDraft,
       back: answerDraft,
       examples: examplesDraft,

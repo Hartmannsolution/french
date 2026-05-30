@@ -18,7 +18,7 @@ export default function AddCardPage() {
     return names.sort((a, b) => a.localeCompare(b))
   }, [deckStats])
 
-  const onSubmit = (event) => {
+  const onSubmit = async (event) => {
     event.preventDefault()
     const chosenDeck = deckSelection === '__new__' ? newDeck.trim() : deckSelection
 
@@ -27,7 +27,7 @@ export default function AddCardPage() {
       return
     }
 
-    const ok = addCard({ front, back, examples, deck: chosenDeck })
+    const ok = await addCard({ front, back, examples, deck: chosenDeck })
     if (!ok) {
       setStatus('Please fill both front and back before saving.')
       return

@@ -26,13 +26,13 @@ export default function SettingsPage() {
     [backups],
   )
 
-  const onCreateBackup = () => {
-    createBackupSnapshot()
+  const onCreateBackup = async () => {
+    await createBackupSnapshot()
     setStatus('Backup snapshot created.')
   }
 
-  const onRestoreLatest = () => {
-    const ok = restoreLatestBackup()
+  const onRestoreLatest = async () => {
+    const ok = await restoreLatestBackup()
     setStatus(ok ? 'Latest backup restored.' : 'No backup available yet.')
   }
 
@@ -44,7 +44,7 @@ export default function SettingsPage() {
       const parsed = JSON.parse(text)
       const list = Array.isArray(parsed) ? parsed : parsed.backups
       const latest = Array.isArray(list) ? list[0] : null
-      const ok = restoreFromSnapshot(latest)
+      const ok = await restoreFromSnapshot(latest)
       setStatus(ok ? 'Backup file restored (latest snapshot).' : 'Could not find a valid snapshot in file.')
     } catch {
       setStatus('Import failed. Please provide a valid backup JSON file.')
@@ -64,10 +64,24 @@ export default function SettingsPage() {
       </ul>
 
       <div className="actions-row">
-        <button type="button" className="action-button action-bad" onClick={resetProgress}>
+        <button
+          type="button"
+          className="action-button action-bad"
+          onClick={async () => {
+            await resetProgress()
+            setStatus('Review progress reset.')
+          }}
+        >
           Reset Review Progress
         </button>
-        <button type="button" className="action-button action-button-secondary" onClick={clearAllCards}>
+        <button
+          type="button"
+          className="action-button action-button-secondary"
+          onClick={async () => {
+            await clearAllCards()
+            setStatus('All cards cleared.')
+          }}
+        >
           Clear All Cards ({cards.length})
         </button>
       </div>
