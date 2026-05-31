@@ -4,11 +4,21 @@ import { ReviewEvent } from '../models/review-event.model.js'
 import { ReviewProgress } from '../models/review-progress.model.js'
 import { HttpError } from '../utils/http-error.js'
 import { computeNextState, toDayKey } from '../utils/srs.js'
+import { buildDeckSubjectFilter, resolveSubject } from '../utils/subject.js'
 
-export async function getReviewQueue({ deckIds = [], limit = 100 }) {
+export async function getReviewQueue({ deckIds = [], limit = 100, subject }) {
+  const scopedSubject = resolveSubject(subject)
+  const subjectDecks = await Deck.find(buildDeckSubjectFilter(scopedSubject)).select('_id').lean()
+  const subjectDeckIds = subjectDecks.map((deck) => String(deck._id))
+  const requestedDeckIds = new Set(deckIds.map(String))
+
   const cardFilter = { deletedAt: null }
   if (deckIds.length > 0) {
-    cardFilter.deckId = { $in: deckIds }
+    cardFilter.deckId = {
+      $in: subjectDeckIds.filter((deckId) => requestedDeckIds.has(deckId)),
+    }
+  } else {
+    cardFilter.deckId = { $in: subjectDeckIds }
   }
 
   const cards = await Card.find(cardFilter).lean()

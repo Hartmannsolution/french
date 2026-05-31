@@ -3,9 +3,13 @@ import { Deck } from '../models/deck.model.js'
 import { ReviewProgress } from '../models/review-progress.model.js'
 import { HttpError } from '../utils/http-error.js'
 import { slugify } from '../utils/slug.js'
+import { buildDeckSubjectFilter, resolveSubject } from '../utils/subject.js'
 
-export async function listDecks({ includeStats = false, archived }) {
-  const filter = {}
+export async function listDecks({ includeStats = false, archived, subject }) {
+  const scopedSubject = resolveSubject(subject)
+  const filter = {
+    ...buildDeckSubjectFilter(scopedSubject),
+  }
   if (archived !== undefined) {
     filter.archived = archived === 'true'
   }
@@ -49,23 +53,29 @@ export async function listDecks({ includeStats = false, archived }) {
   return stats
 }
 
-export async function getDeckById(deckId) {
-  const deck = await Deck.findById(deckId).lean()
+export async function getDeckById(deckId, { subject } = {}) {
+  const scopedSubject = resolveSubject(subject)
+  const deck = await Deck.findOne({ _id: deckId, ...buildDeckSubjectFilter(scopedSubject) }).lean()
   if (!deck) throw new HttpError(404, 'DECK_NOT_FOUND', 'Deck not found')
   return deck
 }
 
-export async function createDeck({ name, description = '' }) {
+export async function createDeck({ name, description = '', subject }) {
   const trimmedName = String(name || '').trim()
   if (!trimmedName) throw new HttpError(422, 'VALIDATION_ERROR', 'name is required')
 
   const slug = slugify(trimmedName)
   if (!slug) throw new HttpError(422, 'VALIDATION_ERROR', 'name must produce a valid slug')
+  const scopedSubject = resolveSubject(subject)
 
-  const existing = await Deck.findOne({ slug }).lean()
+  const existing = await Deck.findOne({
+    ...buildDeckSubjectFilter(scopedSubject),
+    slug,
+  }).lean()
   if (existing) throw new HttpError(409, 'DECK_CONFLICT', 'A deck with this name already exists')
 
   const deck = await Deck.create({
+    subject: scopedSubject,
     name: trimmedName,
     slug,
     description: String(description || '').trim(),
@@ -75,15 +85,20 @@ export async function createDeck({ name, description = '' }) {
   return deck.toObject()
 }
 
-export async function updateDeck(deckId, updates) {
-  const deck = await Deck.findById(deckId)
+export async function updateDeck(deckId, updates, { subject } = {}) {
+  const scopedSubject = resolveSubject(subject)
+  const deck = await Deck.findOne({ _id: deckId, ...buildDeckSubjectFilter(scopedSubject) })
   if (!deck) throw new HttpError(404, 'DECK_NOT_FOUND', 'Deck not found')
 
   if (updates.name !== undefined) {
     const name = String(updates.name || '').trim()
     if (!name) throw new HttpError(422, 'VALIDATION_ERROR', 'name cannot be empty')
     const slug = slugify(name)
-    const conflict = await Deck.findOne({ slug, _id: { $ne: deckId } }).lean()
+    const conflict = await Deck.findOne({
+      ...buildDeckSubjectFilter(scopedSubject),
+      slug,
+      _id: { $ne: deckId },
+    }).lean()
     if (conflict) throw new HttpError(409, 'DECK_CONFLICT', 'A deck with this name already exists')
     deck.name = name
     deck.slug = slug
@@ -100,8 +115,9 @@ export async function updateDeck(deckId, updates) {
   return deck.toObject()
 }
 
-export async function deleteDeck(deckId) {
-  const deck = await Deck.findById(deckId)
+export async function deleteDeck(deckId, { subject } = {}) {
+  const scopedSubject = resolveSubject(subject)
+  const deck = await Deck.findOne({ _id: deckId, ...buildDeckSubjectFilter(scopedSubject) })
   if (!deck) throw new HttpError(404, 'DECK_NOT_FOUND', 'Deck not found')
 
   const cardCount = await Card.countDocuments({ deckId, deletedAt: null })

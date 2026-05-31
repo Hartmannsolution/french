@@ -1,5 +1,7 @@
 # French SRS App Specification
 
+For day-to-day usage instructions (start, stop, import/export, deploy), see [README.MANUAL.md](README.MANUAL.md).
+
 This README is the source-of-truth specification for rebuilding this project as a React application backed by an Express server with MongoDB persistence.
 
 The target system is a French spaced repetition trainer with:

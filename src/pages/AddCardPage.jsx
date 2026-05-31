@@ -27,9 +27,9 @@ export default function AddCardPage() {
       return
     }
 
-    const ok = await addCard({ front, back, examples, deck: chosenDeck })
-    if (!ok) {
-      setStatus('Please fill both front and back before saving.')
+    const result = await addCard({ front, back, examples, deck: chosenDeck })
+    if (!result.ok) {
+      setStatus(result.error)
       return
     }
     setFront('')

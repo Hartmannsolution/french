@@ -9,6 +9,7 @@ export async function getReviewQueueController(req, res) {
   const queue = await getReviewQueue({
     deckIds,
     limit: Number(req.query.limit || 100),
+    subject: req.query.subject,
   })
   res.json(queue)
 }

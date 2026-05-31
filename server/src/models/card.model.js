@@ -2,7 +2,7 @@ import mongoose from 'mongoose'
 
 const cardSchema = new mongoose.Schema(
   {
-    seedId: { type: String, default: null },
+    seedId: { type: String },
     deckId: { type: mongoose.Schema.Types.ObjectId, ref: 'Deck', required: true, index: true },
     front: { type: String, required: true, trim: true },
     back: { type: String, required: true, trim: true },

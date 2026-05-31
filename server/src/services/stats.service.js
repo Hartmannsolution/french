@@ -3,6 +3,7 @@ import { Deck } from '../models/deck.model.js'
 import { ReviewEvent } from '../models/review-event.model.js'
 import { ReviewProgress } from '../models/review-progress.model.js'
 import { toDayKey } from '../utils/srs.js'
+import { buildDeckSubjectFilter, resolveSubject } from '../utils/subject.js'
 
 function computeStreak(events) {
   const byDay = new Set(events.map((event) => event.day))
@@ -19,12 +20,18 @@ function computeStreak(events) {
   return streak
 }
 
-export async function getOverviewStats() {
-  const cards = await Card.find({ deletedAt: null }).select('_id deckId').lean()
+export async function getOverviewStats({ subject } = {}) {
+  const scopedSubject = resolveSubject(subject)
+  const subjectDecks = await Deck.find(buildDeckSubjectFilter(scopedSubject)).select('_id').lean()
+  const subjectDeckIds = subjectDecks.map((deck) => deck._id)
+
+  const cards = await Card.find({ deletedAt: null, deckId: { $in: subjectDeckIds } }).select('_id deckId').lean()
   const progressDocs = cards.length
     ? await ReviewProgress.find({ cardId: { $in: cards.map((card) => card._id) } }).lean()
     : []
-  const reviewEvents = await ReviewEvent.find().sort({ reviewedAt: -1 }).lean()
+  const reviewEvents = cards.length
+    ? await ReviewEvent.find({ cardId: { $in: cards.map((card) => card._id) } }).sort({ reviewedAt: -1 }).lean()
+    : []
   const now = Date.now()
   const today = toDayKey(Date.now())
 

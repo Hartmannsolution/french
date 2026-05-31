@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Local environment files (keep only *.example in git)
+.env
+server/.env
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

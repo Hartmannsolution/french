@@ -13,12 +13,12 @@ export async function listCardsController(req, res) {
 }
 
 export async function getCardController(req, res) {
-  const card = await getCardById(req.params.cardId)
+  const card = await getCardById(req.params.cardId, { subject: req.query.subject })
   res.json(card)
 }
 
 export async function createCardController(req, res) {
-  const card = await createCard(req.body)
+  const card = await createCard({ ...req.body, subject: req.query.subject })
   res.status(201).json(card)
 }
 
@@ -28,11 +28,11 @@ export async function deleteAllCardsController(req, res) {
 }
 
 export async function updateCardController(req, res) {
-  const card = await updateCard(req.params.cardId, req.body)
+  const card = await updateCard(req.params.cardId, req.body, { subject: req.query.subject })
   res.json(card)
 }
 
 export async function deleteCardController(req, res) {
-  await deleteCard(req.params.cardId)
+  await deleteCard(req.params.cardId, { subject: req.query.subject })
   res.status(204).end()
 }

@@ -166,6 +166,7 @@ export default function StudyPage() {
         <>
           <div className="study-card">
             <p className="study-label">{isEditingCard ? 'Front (stored)' : promptLabel}</p>
+            {!isEditingCard ? <p className="study-deck-badge">Deck: {current.deck}</p> : null}
             {isEditingCard ? (
               <textarea
                 className="inline-input"

@@ -5,6 +5,7 @@ import { ReviewEvent } from '../models/review-event.model.js'
 import { ReviewProgress } from '../models/review-progress.model.js'
 import { cleanText } from '../utils/clean-text.js'
 import { HttpError } from '../utils/http-error.js'
+import { buildDeckSubjectFilter, resolveSubject } from '../utils/subject.js'
 
 function normalizeCardInput(input) {
   return {
@@ -16,9 +17,14 @@ function normalizeCardInput(input) {
 }
 
 export async function listCards(query) {
+  const subject = resolveSubject(query.subject)
+  const subjectDecks = await Deck.find(buildDeckSubjectFilter(subject)).select('_id').lean()
+  const subjectDeckIds = subjectDecks.map((deck) => deck._id)
+
   const filter = { deletedAt: null }
+  filter.deckId = { $in: subjectDeckIds }
   if (query.deckId) {
-    filter.deckId = query.deckId
+    filter.deckId = { $in: subjectDeckIds.filter((deckId) => String(deckId) === String(query.deckId)) }
   }
   if (query.q) {
     filter.$text = { $search: query.q }
@@ -28,6 +34,7 @@ export async function listCards(query) {
   const offset = Math.max(0, Number(query.offset || 0))
   const order = query.order === 'asc' ? 1 : -1
   const sortField = ['createdAt', 'updatedAt', 'front'].includes(query.sort) ? query.sort : 'updatedAt'
+  const sortSpec = { [sortField]: order, _id: order }
 
   if (query.dueOnly === 'true') {
     const cards = await Card.aggregate([
@@ -53,54 +60,70 @@ export async function listCards(query) {
           ],
         },
       },
-      { $sort: { [sortField]: order } },
+      { $sort: sortSpec },
       { $skip: offset },
       { $limit: limit },
     ])
     return cards
   }
 
-  return Card.find(filter).sort({ [sortField]: order }).skip(offset).limit(limit).lean()
+  return Card.find(filter).sort(sortSpec).skip(offset).limit(limit).lean()
 }
 
-export async function getCardById(cardId) {
+export async function getCardById(cardId, options = {}) {
+  const subject = resolveSubject(options.subject)
   const card = await Card.findOne({ _id: cardId, deletedAt: null }).lean()
   if (!card) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
+  const deck = await Deck.findOne({ _id: card.deckId, ...buildDeckSubjectFilter(subject) }).lean()
+  if (!deck) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
   return card
 }
 
 export async function createCard(input) {
+  const subject = resolveSubject(input.subject)
   const normalized = normalizeCardInput(input)
   if (!normalized.deckId || !normalized.front || !normalized.back) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'deckId, front, and back are required')
   }
 
-  const deck = await Deck.findById(normalized.deckId).lean()
+  const deck = await Deck.findOne({ _id: normalized.deckId, ...buildDeckSubjectFilter(subject) }).lean()
   if (!deck) throw new HttpError(404, 'DECK_NOT_FOUND', 'Deck not found')
 
-  const card = await Card.create({
-    deckId: normalized.deckId,
-    front: normalized.front,
-    back: normalized.back,
-    examples: normalized.examples,
-    section: 'user_added',
-    sourceName: 'local_collection',
-    sourceLine: 0,
-    type: 'user_basic',
-  })
+  let card
+  try {
+    card = await Card.create({
+      deckId: normalized.deckId,
+      front: normalized.front,
+      back: normalized.back,
+      examples: normalized.examples,
+      section: 'user_added',
+      sourceName: 'local_collection',
+      sourceLine: 0,
+      type: 'user_basic',
+    })
+  } catch (error) {
+    if (error?.code === 11000) {
+      throw new HttpError(409, 'CARD_CONFLICT', 'Could not save card due to a uniqueness conflict')
+    }
+    throw error
+  }
 
   return card.toObject()
 }
 
-export async function updateCard(cardId, input) {
+export async function updateCard(cardId, input, options = {}) {
+  const subject = resolveSubject(options.subject || input.subject)
   const card = await Card.findOne({ _id: cardId, deletedAt: null })
   if (!card) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
+
+  const existingDeck = await Deck.findOne({ _id: card.deckId, ...buildDeckSubjectFilter(subject) }).lean()
+  if (!existingDeck) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
 
   if (input.deckId !== undefined) {
     if (!mongoose.Types.ObjectId.isValid(input.deckId)) {
       throw new HttpError(422, 'VALIDATION_ERROR', 'deckId must be a valid id')
     }
-    const deck = await Deck.findById(input.deckId).lean()
+    const deck = await Deck.findOne({ _id: input.deckId, ...buildDeckSubjectFilter(subject) }).lean()
     if (!deck) throw new HttpError(404, 'DECK_NOT_FOUND', 'Deck not found')
     card.deckId = input.deckId
   }
@@ -122,9 +145,12 @@ export async function updateCard(cardId, input) {
   return card.toObject()
 }
 
-export async function deleteCard(cardId) {
+export async function deleteCard(cardId, options = {}) {
+  const subject = resolveSubject(options.subject)
   const card = await Card.findOne({ _id: cardId, deletedAt: null })
   if (!card) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
+  const deck = await Deck.findOne({ _id: card.deckId, ...buildDeckSubjectFilter(subject) }).lean()
+  if (!deck) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
 
   card.deletedAt = new Date()
   await card.save()
@@ -136,9 +162,15 @@ export async function deleteAllCards(query) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'Pass all=true to confirm deleting all cards')
   }
 
+  const subject = resolveSubject(query.subject)
+  const subjectDecks = await Deck.find(buildDeckSubjectFilter(subject)).select('_id').lean()
+  const subjectDeckIds = subjectDecks.map((deck) => deck._id)
+  const cards = await Card.find({ deckId: { $in: subjectDeckIds } }).select('_id').lean()
+  const cardIds = cards.map((card) => card._id)
+
   await Promise.all([
-    Card.deleteMany({}),
-    ReviewProgress.deleteMany({}),
-    ReviewEvent.deleteMany({}),
+    Card.deleteMany({ deckId: { $in: subjectDeckIds } }),
+    ReviewProgress.deleteMany({ cardId: { $in: cardIds } }),
+    ReviewEvent.deleteMany({ cardId: { $in: cardIds } }),
   ])
 }

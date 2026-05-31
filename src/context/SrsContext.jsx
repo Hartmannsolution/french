@@ -1,14 +1,29 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/apiClient.js'
 
 const BACKUP_RETENTION = 20
+const CARD_PAGE_LIMIT = 200
 
 const SrsContext = createContext(null)
+
+function getSubjectFromPathname(pathname) {
+  const segment = String(pathname || '/')
+    .split('/')
+    .filter(Boolean)[0]
+  const normalized = String(segment || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+  return normalized || 'francais'
+}
 
 function normalizeDeckStats(rows) {
   return (rows || []).map((deck) => ({
     id: String(deck._id),
     deck: deck.name,
+    description: String(deck.description || ''),
     total: Number(deck.total || 0),
     due: Number(deck.due || 0),
     newCards: Number(deck.newCards || 0),
@@ -47,6 +62,8 @@ function isNonEmptyText(value) {
 }
 
 export function SrsProvider({ children }) {
+  const location = useLocation()
+  const subject = useMemo(() => getSubjectFromPathname(location.pathname), [location.pathname])
   const [cards, setCards] = useState([])
   const [dueCards, setDueCards] = useState([])
   const [practiceDueCards, setPracticeDueCards] = useState([])
@@ -62,6 +79,29 @@ export function SrsProvider({ children }) {
   const [progress] = useState({})
 
   const deckMaps = useMemo(() => toDeckMaps(deckStats), [deckStats])
+
+  const fetchAllCards = useCallback(async () => {
+    const cardsById = new Map()
+    let offset = 0
+
+    // The API caps page size at 200, so we page until no more rows are returned.
+    while (true) {
+      const page = await apiGet('/cards', {
+        limit: CARD_PAGE_LIMIT,
+        offset,
+        sort: 'updatedAt',
+        order: 'desc',
+      })
+      for (const card of page || []) {
+        if (!card?._id) continue
+        cardsById.set(String(card._id), card)
+      }
+      if (!Array.isArray(page) || page.length < CARD_PAGE_LIMIT) break
+      offset += CARD_PAGE_LIMIT
+    }
+
+    return Array.from(cardsById.values())
+  }, [])
 
   const refreshQueues = useCallback(
     async (selectedDeckNames = practiceDecks, currentDeckStats = deckStats) => {
@@ -84,7 +124,7 @@ export function SrsProvider({ children }) {
   const refreshAll = useCallback(async () => {
     const [decksRes, cardsRes, statsRes, settingsRes] = await Promise.all([
       apiGet('/decks', { includeStats: 'true' }),
-      apiGet('/cards', { limit: 5000, sort: 'updatedAt', order: 'desc' }),
+      fetchAllCards(),
       apiGet('/stats/overview'),
       apiGet('/settings'),
     ])
@@ -98,7 +138,8 @@ export function SrsProvider({ children }) {
     const selectedDeckIds = Array.isArray(settingsRes.practiceDeckIds)
       ? settingsRes.practiceDeckIds.map((id) => String(id))
       : []
-    const selectedDeckNames = selectedDeckIds
+    const scopedSelectedDeckIds = selectedDeckIds.filter((id) => maps.byId.has(id))
+    const selectedDeckNames = scopedSelectedDeckIds
       .map((id) => maps.byId.get(id))
       .filter(Boolean)
 
@@ -111,19 +152,26 @@ export function SrsProvider({ children }) {
     })
 
     const allQueue = await apiGet('/review-queue')
-    const filteredQueue = selectedDeckIds.length
-      ? await apiGet('/review-queue', { deckId: selectedDeckIds })
+    const filteredQueue = scopedSelectedDeckIds.length
+      ? await apiGet('/review-queue', { deckId: scopedSelectedDeckIds })
       : allQueue
 
     setDueCards(mapCards(allQueue.items || [], maps.byId))
     setPracticeDueCards(mapCards(filteredQueue.items || [], maps.byId))
-  }, [])
+  }, [fetchAllCards])
 
   useEffect(() => {
+    // Prevent showing previous subject data while the new subject is loading.
+    setCards([])
+    setDueCards([])
+    setPracticeDueCards([])
+    setDeckStats([])
+    setPracticeDecks([])
+
     refreshAll().catch((error) => {
       console.error('Failed to load SRS data:', error)
     })
-  }, [refreshAll])
+  }, [refreshAll, subject])
 
   const ensureDeckId = useCallback(
     async (deckName) => {
@@ -173,11 +221,15 @@ export function SrsProvider({ children }) {
 
   const addCard = useCallback(
     async ({ front, back, examples, deck }) => {
-      if (!isNonEmptyText(front) || !isNonEmptyText(back)) return false
+      if (!isNonEmptyText(front) || !isNonEmptyText(back)) {
+        return { ok: false, error: 'Please fill both front and back before saving.' }
+      }
 
       try {
         const deckId = await ensureDeckId(deck || 'custom')
-        if (!deckId) return false
+        if (!deckId) {
+          return { ok: false, error: 'Please choose a valid deck before saving.' }
+        }
         await apiPost('/cards', {
           deckId,
           front,
@@ -185,10 +237,13 @@ export function SrsProvider({ children }) {
           examples: examples || '',
         })
         await refreshAll()
-        return true
+        return { ok: true, error: '' }
       } catch (error) {
         console.warn('addCard failed:', error)
-        return false
+        return {
+          ok: false,
+          error: error?.message || 'Could not save card due to a server error.',
+        }
       }
     },
     [ensureDeckId, refreshAll],
@@ -199,8 +254,8 @@ export function SrsProvider({ children }) {
       const list = Array.isArray(rawCards) ? rawCards : []
       let imported = 0
       for (const card of list) {
-        const ok = await addCard(card)
-        if (ok) imported += 1
+        const result = await addCard(card)
+        if (result.ok) imported += 1
       }
       return imported
     },
@@ -244,11 +299,15 @@ export function SrsProvider({ children }) {
   )
 
   const renameDeck = useCallback(
-    async (fromDeck, toDeck) => {
+    async (fromDeck, toDeck, description = undefined) => {
       try {
         const deckId = deckMaps.byName.get(fromDeck)
         if (!deckId || !isNonEmptyText(toDeck)) return false
-        await apiPatch(`/decks/${deckId}`, { name: toDeck })
+        const payload = { name: toDeck }
+        if (description !== undefined) {
+          payload.description = description
+        }
+        await apiPatch(`/decks/${deckId}`, payload)
         await refreshAll()
         return true
       } catch (error) {
@@ -260,10 +319,10 @@ export function SrsProvider({ children }) {
   )
 
   const createDeck = useCallback(
-    async (deckName) => {
+    async (deckName, description = '') => {
       try {
         if (!isNonEmptyText(deckName)) return false
-        await apiPost('/decks', { name: deckName })
+        await apiPost('/decks', { name: deckName, description })
         await refreshAll()
         return true
       } catch (error) {
@@ -272,6 +331,27 @@ export function SrsProvider({ children }) {
       }
     },
     [refreshAll],
+  )
+
+  const deleteDeck = useCallback(
+    async (deckName) => {
+      try {
+        const deckId = deckMaps.byName.get(deckName)
+        if (!deckId) {
+          return { ok: false, error: 'Deck not found.' }
+        }
+        await apiDelete(`/decks/${deckId}`)
+        await refreshAll()
+        return { ok: true, error: '' }
+      } catch (error) {
+        console.warn('deleteDeck failed:', error)
+        return {
+          ok: false,
+          error: error?.message || 'Could not delete deck.',
+        }
+      }
+    },
+    [deckMaps.byName, refreshAll],
   )
 
   const deleteCard = useCallback(
@@ -329,6 +409,7 @@ export function SrsProvider({ children }) {
     updateCard,
     renameDeck,
     createDeck,
+    deleteDeck,
     deleteCard,
     backups,
     createBackupSnapshot,

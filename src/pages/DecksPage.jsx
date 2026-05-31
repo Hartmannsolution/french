@@ -1,12 +1,63 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useSrs } from '../context/SrsContext.jsx'
 
+const DECK_GROUP_ORDER = ['Verb & Conjugation', 'Expressions & Idioms', 'Vocabulary & Topics']
+
+function toDeckSlug(name) {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+}
+
+function resolveDeckNameFromRoute(deckStats, routeDeckName) {
+  const raw = String(routeDeckName || '').trim()
+  if (!raw) return ''
+
+  const exact = deckStats.find((deck) => deck.deck === raw)
+  if (exact) return exact.deck
+
+  const lower = raw.toLowerCase()
+  const caseInsensitive = deckStats.find((deck) => deck.deck.toLowerCase() === lower)
+  if (caseInsensitive) return caseInsensitive.deck
+
+  const bySlug = deckStats.find((deck) => toDeckSlug(deck.deck) === lower)
+  if (bySlug) return bySlug.deck
+
+  return ''
+}
+
+function classifyDeckGroup(deck) {
+  const name = String(deck?.deck || '').toLowerCase()
+  const description = String(deck?.description || '').toLowerCase()
+  const combined = `${name} ${description}`
+
+  if (
+    /(verbe|verb|présent|present|passé|passe|imparfait|futur|conditionnel|subjonctif|subjunctive|conjug|tense|ending|participle|auxiliary)/.test(
+      combined,
+    )
+  ) {
+    return 'Verb & Conjugation'
+  }
+
+  if (/(idiom|idiomat|expression|phrase)/.test(combined)) {
+    return 'Expressions & Idioms'
+  }
+
+  return 'Vocabulary & Topics'
+}
+
 export default function DecksPage() {
-  const { deckStats, cards, updateCard, deleteCard, addCard, renameDeck, createDeck } = useSrs()
-  const [selectedDeck, setSelectedDeck] = useState('')
+  const { deckStats, cards, updateCard, deleteCard, addCard, renameDeck, createDeck, deleteDeck } = useSrs()
+  const navigate = useNavigate()
+  const { subject = 'francais', deckName: routeDeckName } = useParams()
+  const [collapsedGroups, setCollapsedGroups] = useState({})
   const [renamingDeck, setRenamingDeck] = useState('')
   const [renameDeckName, setRenameDeckName] = useState('')
+  const [renameDeckDescription, setRenameDeckDescription] = useState('')
   const [newDeckName, setNewDeckName] = useState('')
+  const [newDeckDescription, setNewDeckDescription] = useState('')
   const [editingId, setEditingId] = useState('')
   const [editFront, setEditFront] = useState('')
   const [editBack, setEditBack] = useState('')
@@ -16,13 +67,83 @@ export default function DecksPage() {
   const [newBack, setNewBack] = useState('')
   const [newExamples, setNewExamples] = useState('')
   const [status, setStatus] = useState('')
-
-  const activeDeck = deckStats.some((deck) => deck.deck === selectedDeck) ? selectedDeck : deckStats[0]?.deck || ''
+  const [recentlyMovedCardId, setRecentlyMovedCardId] = useState('')
+  const cardsSectionRef = useRef(null)
+  const selectedDeck = useMemo(
+    () => resolveDeckNameFromRoute(deckStats, routeDeckName),
+    [deckStats, routeDeckName],
+  )
+  const activeDeck = selectedDeck || deckStats[0]?.deck || ''
 
   const deckCards = useMemo(() => {
     if (!activeDeck) return []
     return cards.filter((card) => card.deck === activeDeck)
   }, [cards, activeDeck])
+
+  const activeDeckMeta = useMemo(
+    () => deckStats.find((deck) => deck.deck === activeDeck) || null,
+    [deckStats, activeDeck],
+  )
+
+  const groupedDeckStats = useMemo(() => {
+    const groups = new Map(DECK_GROUP_ORDER.map((label) => [label, []]))
+    for (const deck of deckStats) {
+      const groupLabel = classifyDeckGroup(deck)
+      groups.get(groupLabel)?.push(deck)
+    }
+    return DECK_GROUP_ORDER.map((label) => ({
+      label,
+      decks: groups.get(label) || [],
+    })).filter((group) => group.decks.length > 0)
+  }, [deckStats])
+
+  const activeDeckGroup = useMemo(() => {
+    if (!activeDeckMeta) return ''
+    return classifyDeckGroup(activeDeckMeta)
+  }, [activeDeckMeta])
+
+  useEffect(() => {
+    if (!recentlyMovedCardId) return
+    const timer = window.setTimeout(() => setRecentlyMovedCardId(''), 2200)
+    return () => window.clearTimeout(timer)
+  }, [recentlyMovedCardId])
+
+  useEffect(() => {
+    if (!activeDeckGroup) return
+    setCollapsedGroups((prev) => ({
+      ...prev,
+      [activeDeckGroup]: false,
+    }))
+  }, [activeDeckGroup])
+
+  useEffect(() => {
+    if (!deckStats.length) return
+    if (!activeDeck) return
+    const currentSlug = String(routeDeckName || '').trim().toLowerCase()
+    const expectedSlug = toDeckSlug(activeDeck)
+    if (currentSlug === expectedSlug) return
+    navigate(`/${subject}/decks/${encodeURIComponent(expectedSlug)}`, { replace: true })
+  }, [deckStats, activeDeck, routeDeckName, navigate, subject])
+
+  const setDeckInRoute = (deckName, replace = false) => {
+    if (!deckName) {
+      navigate(`/${subject}/decks`, { replace })
+      return
+    }
+    navigate(`/${subject}/decks/${encodeURIComponent(toDeckSlug(deckName))}`, { replace })
+  }
+
+  const selectDeckFromTable = (deckName) => {
+    setDeckInRoute(deckName)
+    cardsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const toggleDeckGroup = (groupLabel) => {
+    setCollapsedGroups((prev) => ({
+      ...prev,
+      [groupLabel]: !prev[groupLabel],
+    }))
+  }
 
   const startEdit = (card) => {
     setEditingId(card.id)
@@ -76,15 +197,15 @@ export default function DecksPage() {
   const addToSelectedDeck = async (event) => {
     event.preventDefault()
     const targetDeck = activeDeck || 'custom'
-    const ok = await addCard({
+    const result = await addCard({
       front: newFront,
       back: newBack,
       examples: newExamples,
       deck: targetDeck,
     })
 
-    if (!ok) {
-      setStatus('Could not add card. Make sure front and back are not empty.')
+    if (!result.ok) {
+      setStatus(result.error)
       return
     }
 
@@ -92,6 +213,20 @@ export default function DecksPage() {
     setNewBack('')
     setNewExamples('')
     setStatus(`New card added to ${targetDeck}.`)
+  }
+
+  const moveCardToDeck = async (card, nextDeck) => {
+    if (!nextDeck || nextDeck === card.deck) return
+    const ok = await updateCard(card.id, { deck: nextDeck })
+    if (!ok) {
+      setStatus('Could not move card to the selected deck.')
+      return
+    }
+    setRecentlyMovedCardId(card.id)
+    if (editingId === card.id) {
+      cancelEdit()
+    }
+    setStatus(`Moved card to ${nextDeck}.`)
   }
 
   const onRenameDeck = async () => {
@@ -106,39 +241,68 @@ export default function DecksPage() {
       return
     }
 
-    const ok = await renameDeck(renamingDeck, target)
+    const ok = await renameDeck(renamingDeck, target, renameDeckDescription)
     if (!ok) {
       setStatus('Could not rename deck. A deck with that name may already exist.')
       return
     }
 
-    setSelectedDeck(target)
+    if (activeDeck === renamingDeck) {
+      setDeckInRoute(target)
+    }
     setRenamingDeck('')
     setRenameDeckName('')
+    setRenameDeckDescription('')
     setStatus(`Deck renamed to ${target}.`)
   }
 
   const startRenameDeck = (deckName) => {
+    const currentDeck = deckStats.find((deck) => deck.deck === deckName)
     setRenamingDeck(deckName)
     setRenameDeckName(deckName)
+    setRenameDeckDescription(currentDeck?.description || '')
     setStatus('')
   }
 
   const cancelRenameDeck = () => {
     setRenamingDeck('')
     setRenameDeckName('')
+    setRenameDeckDescription('')
   }
 
   const onCreateDeck = async () => {
-    const created = await createDeck(newDeckName)
+    const created = await createDeck(newDeckName, newDeckDescription)
     if (!created) {
       setStatus('Could not create deck. Name may be empty or already used.')
       return
     }
     const deck = newDeckName.trim()
-    setSelectedDeck(deck)
+    setDeckInRoute(deck)
     setNewDeckName('')
+    setNewDeckDescription('')
     setStatus(`Deck created: ${deck}.`)
+  }
+
+  const onDeleteDeck = async (deck) => {
+    if (deck.total > 0) {
+      setStatus(`Deck "${deck.deck}" has ${deck.total} cards. Move or delete its cards before deleting the deck.`)
+      return
+    }
+
+    const confirmed = window.confirm(`Delete deck "${deck.deck}"? This cannot be undone.`)
+    if (!confirmed) return
+
+    const result = await deleteDeck(deck.deck)
+    if (!result.ok) {
+      setStatus(result.error)
+      return
+    }
+
+    if (activeDeck === deck.deck) {
+      const nextDeck = deckStats.find((item) => item.deck !== deck.deck)?.deck || ''
+      setDeckInRoute(nextDeck, true)
+    }
+    setStatus(`Deck deleted: ${deck.deck}.`)
   }
 
   return (
@@ -157,49 +321,89 @@ export default function DecksPage() {
               <th>Action</th>
             </tr>
           </thead>
-          <tbody>
-            {deckStats.map((deck) => {
-              const isRenaming = renamingDeck === deck.deck
-              return (
-                <tr key={deck.deck}>
-                  <td>{deck.deck}</td>
-                  <td>{deck.total}</td>
-                  <td>{deck.due}</td>
-                  <td>{deck.newCards}</td>
-                  <td>{deck.mastered}</td>
-                  <td>
-                    {isRenaming ? (
-                      <div className="actions-row compact-actions">
-                        <input
-                          className="inline-input"
-                          value={renameDeckName}
-                          onChange={(event) => setRenameDeckName(event.target.value)}
-                          placeholder="New deck name"
-                        />
-                        <button type="button" className="action-button action-good" onClick={onRenameDeck}>
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          className="action-button action-button-secondary"
-                          onClick={cancelRenameDeck}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
+          {groupedDeckStats.map((group) => (
+            <tbody key={group.label}>
+              <tr className="deck-group-row">
+                <td colSpan={6}>
+                  <button
+                    type="button"
+                    className="deck-group-toggle"
+                    onClick={() => toggleDeckGroup(group.label)}
+                    aria-expanded={!collapsedGroups[group.label]}
+                  >
+                    <span className="deck-group-toggle-icon">{collapsedGroups[group.label] ? '+' : '-'}</span>
+                    <span>{group.label}</span>
+                    <span className="deck-group-toggle-count">{group.decks.length}</span>
+                  </button>
+                </td>
+              </tr>
+              {collapsedGroups[group.label]
+                ? null
+                : group.decks.map((deck) => {
+                const isRenaming = renamingDeck === deck.deck
+                return (
+                  <tr key={deck.deck} className={activeDeck === deck.deck ? 'deck-row-active' : ''}>
+                    <td>
                       <button
                         type="button"
-                        className="action-button action-button-secondary"
-                        onClick={() => startRenameDeck(deck.deck)}
+                        className={`deck-select-button ${activeDeck === deck.deck ? 'deck-select-button-active' : ''}`}
+                        onClick={() => selectDeckFromTable(deck.deck)}
                       >
-                        Rename
+                        {deck.deck}
                       </button>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
+                    </td>
+                    <td>{deck.total}</td>
+                    <td>{deck.due}</td>
+                    <td>{deck.newCards}</td>
+                    <td>{deck.mastered}</td>
+                    <td>
+                      {isRenaming ? (
+                        <div className="actions-row compact-actions">
+                          <input
+                            className="inline-input"
+                            value={renameDeckName}
+                            onChange={(event) => setRenameDeckName(event.target.value)}
+                            placeholder="New deck name"
+                          />
+                          <textarea
+                            className="inline-input"
+                            value={renameDeckDescription}
+                            rows={2}
+                            onChange={(event) => setRenameDeckDescription(event.target.value)}
+                            placeholder="Optional deck explanation"
+                          />
+                          <button type="button" className="action-button action-good" onClick={onRenameDeck}>
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            className="action-button action-button-secondary"
+                            onClick={cancelRenameDeck}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="actions-row compact-actions">
+                          <button
+                            type="button"
+                            className="action-button action-button-secondary"
+                            onClick={() => startRenameDeck(deck.deck)}
+                          >
+                            Rename
+                          </button>
+                          <button type="button" className="action-button action-bad" onClick={() => onDeleteDeck(deck)}>
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          ))}
+          <tbody>
             <tr>
               <td>
                 <input
@@ -207,6 +411,13 @@ export default function DecksPage() {
                   value={newDeckName}
                   onChange={(event) => setNewDeckName(event.target.value)}
                   placeholder="New deck name"
+                />
+                <textarea
+                  className="inline-input"
+                  value={newDeckDescription}
+                  onChange={(event) => setNewDeckDescription(event.target.value)}
+                  rows={2}
+                  placeholder="Optional deck explanation"
                 />
               </td>
               <td>0</td>
@@ -223,19 +434,10 @@ export default function DecksPage() {
         </table>
       </div>
 
-      <h3 className="section-title">Edit Cards</h3>
-      <div className="deck-edit-toolbar">
-        <label>
-          Deck
-          <select value={activeDeck} onChange={(event) => setSelectedDeck(event.target.value)}>
-            {deckStats.map((deck) => (
-              <option key={deck.deck} value={deck.deck}>
-                {deck.deck}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <h3 ref={cardsSectionRef} className="section-title">
+        Cards in: {activeDeck || 'No deck selected'}
+      </h3>
+      {activeDeckMeta?.description ? <p className="inline-note">{activeDeckMeta.description}</p> : null}
 
       <div className="table-wrap">
         <table className="stats-table card-table">
@@ -244,20 +446,20 @@ export default function DecksPage() {
               <th>Front</th>
               <th>Back (translation)</th>
               <th>Examples</th>
-              <th>Deck</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
             {deckCards.length === 0 ? (
               <tr>
-                <td colSpan={5}>No cards in this deck.</td>
+                <td colSpan={4}>No cards in this deck.</td>
               </tr>
             ) : null}
-            {deckCards.slice(0, 80).map((card) => {
+            {deckCards.map((card) => {
               const isEditing = editingId === card.id
+              const isRecentlyMoved = recentlyMovedCardId === card.id
               return (
-                <tr key={card.id}>
+                <tr key={card.id} className={isRecentlyMoved ? 'card-row-moved' : ''}>
                   <td>
                     {isEditing ? (
                       <textarea
@@ -296,23 +498,17 @@ export default function DecksPage() {
                   </td>
                   <td>
                     {isEditing ? (
-                      <select className="inline-input" value={editDeck} onChange={(event) => setEditDeck(event.target.value)}>
-                        {deckStats.map((deck) => (
-                          <option key={deck.deck} value={deck.deck}>
-                            {deck.deck}
-                          </option>
-                        ))}
-                        {!deckStats.some((deck) => deck.deck === editDeck) && editDeck ? (
-                          <option value={editDeck}>{editDeck}</option>
-                        ) : null}
-                      </select>
-                    ) : (
-                      card.deck
-                    )}
-                  </td>
-                  <td>
-                    {isEditing ? (
-                      <div className="actions-row compact-actions">
+                      <div className="actions-row compact-actions deck-affiliation-actions">
+                        <select className="inline-input" value={editDeck} onChange={(event) => setEditDeck(event.target.value)}>
+                          {deckStats.map((deck) => (
+                            <option key={deck.deck} value={deck.deck}>
+                              {deck.deck}
+                            </option>
+                          ))}
+                          {!deckStats.some((deck) => deck.deck === editDeck) && editDeck ? (
+                            <option value={editDeck}>{editDeck}</option>
+                          ) : null}
+                        </select>
                         <button type="button" className="action-button action-good" onClick={() => saveEdit(card.id)}>
                           Save
                         </button>
@@ -324,7 +520,20 @@ export default function DecksPage() {
                         </button>
                       </div>
                     ) : (
-                      <div className="actions-row compact-actions">
+                      <div className="actions-row compact-actions deck-affiliation-actions">
+                        <select
+                          className="inline-input"
+                          value={card.deck}
+                          onChange={(event) => moveCardToDeck(card, event.target.value)}
+                          aria-label={`Move card ${card.front} to deck`}
+                        >
+                          {deckStats.map((deck) => (
+                            <option key={deck.deck} value={deck.deck}>
+                              {deck.deck}
+                            </option>
+                          ))}
+                        </select>
+                        {isRecentlyMoved ? <span className="inline-note">Moved</span> : null}
                         <button type="button" className="action-button action-button-secondary" onClick={() => startEdit(card)}>
                           Edit
                         </button>
@@ -365,17 +574,19 @@ export default function DecksPage() {
                   onChange={(event) => setNewExamples(event.target.value)}
                 />
               </td>
-              <td>{activeDeck || 'custom'}</td>
               <td>
-                <button type="button" className="action-button" onClick={addToSelectedDeck}>
-                  Add
-                </button>
+                <div className="actions-row compact-actions deck-affiliation-actions">
+                  <span className="inline-note">Adding to: {activeDeck || 'custom'}</span>
+                  <button type="button" className="action-button" onClick={addToSelectedDeck}>
+                    Add
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p className="inline-note">{status || `Showing ${Math.min(deckCards.length, 80)} of ${deckCards.length} cards.`}</p>
+      <p className="inline-note">{status || `Showing ${deckCards.length} cards.`}</p>
     </section>
   )
 }

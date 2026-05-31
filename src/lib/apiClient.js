@@ -1,9 +1,29 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+const DEFAULT_SUBJECT = 'francais'
+
+function getSubjectFromPathname() {
+  if (typeof window === 'undefined') return DEFAULT_SUBJECT
+  const segment = String(window.location.pathname || '/')
+    .split('/')
+    .filter(Boolean)[0]
+  const normalized = String(segment || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+  return normalized || DEFAULT_SUBJECT
+}
 
 function toQueryString(query) {
-  if (!query) return ''
+  const withSubject = {
+    ...(query || {}),
+  }
+  if (!withSubject.subject) {
+    withSubject.subject = getSubjectFromPathname()
+  }
+
   const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(query)) {
+  for (const [key, value] of Object.entries(withSubject)) {
     if (value === undefined || value === null || value === '') continue
     if (Array.isArray(value)) {
       for (const item of value) {
@@ -17,8 +37,19 @@ function toQueryString(query) {
   return text ? `?${text}` : ''
 }
 
+function appendSubjectToPath(path) {
+  const [rawPath, rawQuery = ''] = String(path || '').split('?')
+  const params = new URLSearchParams(rawQuery)
+  if (!params.get('subject')) {
+    params.set('subject', getSubjectFromPathname())
+  }
+  const query = params.toString()
+  return query ? `${rawPath}?${query}` : rawPath
+}
+
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const scopedPath = appendSubjectToPath(path)
+  const res = await fetch(`${API_BASE}${scopedPath}`, {
     headers: {
       'Content-Type': 'application/json',
       ...(options.headers || {}),
