@@ -61,11 +61,11 @@ export default function DecksPage() {
   const [editingId, setEditingId] = useState('')
   const [editFront, setEditFront] = useState('')
   const [editBack, setEditBack] = useState('')
-  const [editExamples, setEditExamples] = useState('')
+  const [editContext, setEditContext] = useState('')
   const [editDeck, setEditDeck] = useState('')
   const [newFront, setNewFront] = useState('')
   const [newBack, setNewBack] = useState('')
-  const [newExamples, setNewExamples] = useState('')
+  const [newContext, setNewContext] = useState('')
   const [status, setStatus] = useState('')
   const [recentlyMovedCardId, setRecentlyMovedCardId] = useState('')
   const cardsSectionRef = useRef(null)
@@ -149,7 +149,7 @@ export default function DecksPage() {
     setEditingId(card.id)
     setEditFront(card.front)
     setEditBack(card.back)
-    setEditExamples(card.examples || '')
+    setEditContext(card.context || '')
     setEditDeck(card.deck)
     setStatus('')
   }
@@ -158,7 +158,7 @@ export default function DecksPage() {
     setEditingId('')
     setEditFront('')
     setEditBack('')
-    setEditExamples('')
+    setEditContext('')
     setEditDeck('')
   }
 
@@ -166,7 +166,7 @@ export default function DecksPage() {
     const ok = await updateCard(cardId, {
       front: editFront,
       back: editBack,
-      examples: editExamples,
+      context: editContext,
       deck: editDeck,
     })
     if (!ok) {
@@ -200,7 +200,7 @@ export default function DecksPage() {
     const result = await addCard({
       front: newFront,
       back: newBack,
-      examples: newExamples,
+      context: newContext,
       deck: targetDeck,
     })
 
@@ -211,7 +211,7 @@ export default function DecksPage() {
 
     setNewFront('')
     setNewBack('')
-    setNewExamples('')
+    setNewContext('')
     setStatus(`New card added to ${targetDeck}.`)
   }
 
@@ -445,11 +445,48 @@ export default function DecksPage() {
             <tr>
               <th>Front</th>
               <th>Back (translation)</th>
-              <th>Examples</th>
+              <th>Context</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <td>
+                <textarea
+                  className="inline-input"
+                  value={newFront}
+                  rows={2}
+                  placeholder="Word or phrase"
+                  onChange={(event) => setNewFront(event.target.value)}
+                />
+              </td>
+              <td>
+                <textarea
+                  className="inline-input"
+                  value={newBack}
+                  rows={2}
+                  placeholder="Translation"
+                  onChange={(event) => setNewBack(event.target.value)}
+                />
+              </td>
+              <td>
+                <textarea
+                  className="inline-input"
+                  value={newContext}
+                  rows={2}
+                  placeholder="Optional context"
+                  onChange={(event) => setNewContext(event.target.value)}
+                />
+              </td>
+              <td>
+                <div className="actions-row compact-actions deck-affiliation-actions">
+                  <span className="inline-note">Adding to: {activeDeck || 'custom'}</span>
+                  <button type="button" className="action-button" onClick={addToSelectedDeck}>
+                    Add
+                  </button>
+                </div>
+              </td>
+            </tr>
             {deckCards.length === 0 ? (
               <tr>
                 <td colSpan={4}>No cards in this deck.</td>
@@ -488,12 +525,12 @@ export default function DecksPage() {
                     {isEditing ? (
                       <textarea
                         className="inline-input"
-                        value={editExamples}
+                        value={editContext}
                         rows={2}
-                        onChange={(event) => setEditExamples(event.target.value)}
+                        onChange={(event) => setEditContext(event.target.value)}
                       />
                     ) : (
-                      card.examples || '-'
+                      card.context || '-'
                     )}
                   </td>
                   <td>
@@ -546,43 +583,6 @@ export default function DecksPage() {
                 </tr>
               )
             })}
-            <tr>
-              <td>
-                <textarea
-                  className="inline-input"
-                  value={newFront}
-                  rows={2}
-                  placeholder="Word or phrase"
-                  onChange={(event) => setNewFront(event.target.value)}
-                />
-              </td>
-              <td>
-                <textarea
-                  className="inline-input"
-                  value={newBack}
-                  rows={2}
-                  placeholder="Translation"
-                  onChange={(event) => setNewBack(event.target.value)}
-                />
-              </td>
-              <td>
-                <textarea
-                  className="inline-input"
-                  value={newExamples}
-                  rows={2}
-                  placeholder="Optional examples"
-                  onChange={(event) => setNewExamples(event.target.value)}
-                />
-              </td>
-              <td>
-                <div className="actions-row compact-actions deck-affiliation-actions">
-                  <span className="inline-note">Adding to: {activeDeck || 'custom'}</span>
-                  <button type="button" className="action-button" onClick={addToSelectedDeck}>
-                    Add
-                  </button>
-                </div>
-              </td>
-            </tr>
           </tbody>
         </table>
       </div>

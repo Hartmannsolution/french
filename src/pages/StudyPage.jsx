@@ -29,7 +29,7 @@ export default function StudyPage() {
   const [isEditingCard, setIsEditingCard] = useState(false)
   const [frontDraft, setFrontDraft] = useState('')
   const [answerDraft, setAnswerDraft] = useState('')
-  const [examplesDraft, setExamplesDraft] = useState('')
+  const [contextDraft, setContextDraft] = useState('')
   const [deckDraft, setDeckDraft] = useState('')
   const [editStatus, setEditStatus] = useState('')
 
@@ -44,7 +44,7 @@ export default function StudyPage() {
     setIsEditingCard(false)
     setFrontDraft(current?.front || '')
     setAnswerDraft(current?.back || '')
-    setExamplesDraft(current?.examples || '')
+    setContextDraft(current?.context || '')
     setDeckDraft(current?.deck || '')
     setEditStatus('')
   }, [current?.id])
@@ -85,7 +85,7 @@ export default function StudyPage() {
     if (!current) return
     setFrontDraft(current.front)
     setAnswerDraft(current.back)
-    setExamplesDraft(current.examples || '')
+    setContextDraft(current.context || '')
     setDeckDraft(current.deck || '')
     setIsEditingCard(true)
     setEditStatus('')
@@ -95,7 +95,7 @@ export default function StudyPage() {
     if (!current) return
     setFrontDraft(current.front)
     setAnswerDraft(current.back)
-    setExamplesDraft(current.examples || '')
+    setContextDraft(current.context || '')
     setDeckDraft(current.deck || '')
     setIsEditingCard(false)
     setEditStatus('')
@@ -106,7 +106,7 @@ export default function StudyPage() {
     const updated = await updateCard(current.id, {
       front: frontDraft,
       back: answerDraft,
-      examples: examplesDraft,
+      context: contextDraft,
       deck: deckDraft,
     })
     if (!updated) {
@@ -203,16 +203,16 @@ export default function StudyPage() {
                   <p>{answerValue}</p>
                 )}
 
-                <p className="study-label">Examples</p>
+                <p className="study-label">Context</p>
                 {isEditingCard ? (
                   <textarea
                     className="inline-input"
                     rows={3}
-                    value={examplesDraft}
-                    onChange={(event) => setExamplesDraft(event.target.value)}
+                    value={contextDraft}
+                    onChange={(event) => setContextDraft(event.target.value)}
                   />
                 ) : (
-                  <p>{current.examples || '-'}</p>
+                  <p>{current.context || '-'}</p>
                 )}
 
                 <p className="study-label">Deck</p>

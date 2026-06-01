@@ -27,3 +27,6 @@ server/.env
 *.sln
 *.sw?
 **/target/
+
+# Local private infra notes
+servers.md

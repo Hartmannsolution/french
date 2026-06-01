@@ -36,7 +36,7 @@ function mapCards(rows, deckNameById) {
     id: String(card._id),
     front: card.front || '',
     back: card.back || '',
-    examples: card.examples || '',
+    context: card.context || card.examples || '',
     deck: deckNameById.get(String(card.deckId)) || 'unknown',
     section: card.section || 'root',
     sourceName: card.sourceName || 'local_collection',
@@ -220,7 +220,7 @@ export function SrsProvider({ children }) {
   }, [refreshAll])
 
   const addCard = useCallback(
-    async ({ front, back, examples, deck }) => {
+    async ({ front, back, context, deck }) => {
       if (!isNonEmptyText(front) || !isNonEmptyText(back)) {
         return { ok: false, error: 'Please fill both front and back before saving.' }
       }
@@ -234,7 +234,7 @@ export function SrsProvider({ children }) {
           deckId,
           front,
           back,
-          examples: examples || '',
+          context: context || '',
         })
         await refreshAll()
         return { ok: true, error: '' }
@@ -279,8 +279,8 @@ export function SrsProvider({ children }) {
           if (!isNonEmptyText(updates.back)) return false
           payload.back = updates.back
         }
-        if (updates.examples !== undefined) {
-          payload.examples = updates.examples || ''
+        if (updates.context !== undefined) {
+          payload.context = updates.context || ''
         }
         if (updates.deck !== undefined) {
           const deckId = await ensureDeckId(updates.deck)

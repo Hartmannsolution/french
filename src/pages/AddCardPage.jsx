@@ -5,7 +5,7 @@ export default function AddCardPage() {
   const { addCard, cards, deckStats } = useSrs()
   const [front, setFront] = useState('')
   const [back, setBack] = useState('')
-  const [examples, setExamples] = useState('')
+  const [context, setContext] = useState('')
   const [deckSelection, setDeckSelection] = useState('custom')
   const [newDeck, setNewDeck] = useState('')
   const [status, setStatus] = useState('')
@@ -27,14 +27,14 @@ export default function AddCardPage() {
       return
     }
 
-    const result = await addCard({ front, back, examples, deck: chosenDeck })
+    const result = await addCard({ front, back, context, deck: chosenDeck })
     if (!result.ok) {
       setStatus(result.error)
       return
     }
     setFront('')
     setBack('')
-    setExamples('')
+    setContext('')
     setNewDeck('')
     if (deckSelection === '__new__') {
       setDeckSelection(chosenDeck)
@@ -59,12 +59,12 @@ export default function AddCardPage() {
         </label>
 
         <label>
-          Examples (optional)
+          Context (optional)
           <textarea
-            value={examples}
-            onChange={(event) => setExamples(event.target.value)}
+            value={context}
+            onChange={(event) => setContext(event.target.value)}
             rows={3}
-            placeholder="Add one or more usage examples"
+            placeholder="Add context, usage notes, or related details"
           />
         </label>
 

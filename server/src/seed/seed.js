@@ -46,7 +46,7 @@ async function main() {
           deckId: deck._id,
           front: cleanText(inputCard.front),
           back: cleanText(inputCard.back),
-          examples: cleanText(inputCard.examples || ''),
+           context: cleanText(inputCard.context || inputCard.examples || ''),
           section: inputCard.section || 'root',
           sourceName: inputCard.sourceName || 'seed',
           sourceLine: Number(inputCard.line || 0),

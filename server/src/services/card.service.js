@@ -8,11 +8,12 @@ import { HttpError } from '../utils/http-error.js'
 import { buildDeckSubjectFilter, resolveSubject } from '../utils/subject.js'
 
 function normalizeCardInput(input) {
+  const contextInput = input.context !== undefined ? input.context : input.examples
   return {
     deckId: input.deckId,
     front: cleanText(input.front),
     back: cleanText(input.back),
-    examples: cleanText(input.examples || ''),
+    context: cleanText(contextInput || ''),
   }
 }
 
@@ -95,7 +96,7 @@ export async function createCard(input) {
       deckId: normalized.deckId,
       front: normalized.front,
       back: normalized.back,
-      examples: normalized.examples,
+      context: normalized.context,
       section: 'user_added',
       sourceName: 'local_collection',
       sourceLine: 0,
@@ -137,8 +138,9 @@ export async function updateCard(cardId, input, options = {}) {
     if (!back) throw new HttpError(422, 'VALIDATION_ERROR', 'back cannot be empty')
     card.back = back
   }
-  if (input.examples !== undefined) {
-    card.examples = cleanText(input.examples || '')
+  if (input.context !== undefined || input.examples !== undefined) {
+    const contextInput = input.context !== undefined ? input.context : input.examples
+    card.context = cleanText(contextInput || '')
   }
 
   await card.save()
