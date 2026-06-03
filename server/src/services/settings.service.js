@@ -3,30 +3,40 @@ import { Deck } from '../models/deck.model.js'
 import { HttpError } from '../utils/http-error.js'
 import { buildDeckSubjectFilter, resolveSubject } from '../utils/subject.js'
 
-async function getOrCreateSettingsDocument(subjectInput) {
+function normalizeActor(username) {
+  const value = String(username || '').trim()
+  return value || ''
+}
+
+async function getOrCreateSettingsDocument(subjectInput, actorUsername) {
   const subject = resolveSubject(subjectInput)
+  const owner = normalizeActor(actorUsername)
   const filter =
     subject === 'francais'
-      ? { $or: [{ subject: 'francais' }, { subject: { $exists: false } }] }
-      : { subject }
+      ? {
+          ownerUsername: owner,
+          $or: [{ subject: 'francais' }, { subject: { $exists: false } }],
+        }
+      : { ownerUsername: owner, subject }
 
   let settings = await AppSettings.findOne(filter)
   if (!settings) {
-    settings = await AppSettings.create({ subject })
+    settings = await AppSettings.create({ ownerUsername: owner, subject })
   } else if (!settings.subject) {
     settings.subject = 'francais'
+    settings.ownerUsername = owner
     await settings.save()
   }
   return settings
 }
 
-export async function getSettings(subject) {
-  const settings = await getOrCreateSettingsDocument(subject)
+export async function getSettings(subject, actorUsername) {
+  const settings = await getOrCreateSettingsDocument(subject, actorUsername)
   return settings.toObject()
 }
 
-export async function updateSettings(input, subject) {
-  const settings = await getOrCreateSettingsDocument(subject)
+export async function updateSettings(input, subject, actorUsername) {
+  const settings = await getOrCreateSettingsDocument(subject, actorUsername)
 
   if (input.practiceDeckIds !== undefined) {
     settings.practiceDeckIds = Array.isArray(input.practiceDeckIds) ? input.practiceDeckIds : []
@@ -46,9 +56,10 @@ function toObjectIdSet(values) {
   return Array.from(new Set((values || []).map((value) => String(value)))).filter(Boolean)
 }
 
-export async function renameSubject(fromSubjectInput, toSubjectInput) {
+export async function renameSubject(fromSubjectInput, toSubjectInput, actorUsername) {
   const fromSubject = resolveSubject(fromSubjectInput)
   const toSubject = resolveSubject(toSubjectInput)
+  const owner = normalizeActor(actorUsername)
   if (!toSubject) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'toSubject is required')
   }
@@ -57,8 +68,18 @@ export async function renameSubject(fromSubjectInput, toSubjectInput) {
   }
 
   const [fromDecks, toDecks] = await Promise.all([
-    Deck.find(buildDeckSubjectFilter(fromSubject)).select('_id slug').lean(),
-    Deck.find(buildDeckSubjectFilter(toSubject, { includeLegacyDefault: false })).select('_id slug').lean(),
+    Deck.find({
+      ...buildDeckSubjectFilter(fromSubject),
+      ownerUsername: owner,
+    })
+      .select('_id slug')
+      .lean(),
+    Deck.find({
+      ...buildDeckSubjectFilter(toSubject, { includeLegacyDefault: false }),
+      ownerUsername: owner,
+    })
+      .select('_id slug')
+      .lean(),
   ])
 
   const toSlugs = new Set(toDecks.map((deck) => String(deck.slug || '')))
@@ -71,17 +92,23 @@ export async function renameSubject(fromSubjectInput, toSubjectInput) {
     )
   }
 
-  const movedDecksResult = await Deck.updateMany(buildDeckSubjectFilter(fromSubject), {
+  const movedDecksResult = await Deck.updateMany(
+    {
+      ...buildDeckSubjectFilter(fromSubject),
+      ownerUsername: owner,
+    },
+    {
     $set: { subject: toSubject },
-  })
+    },
+  )
 
   const fromSettingsFilter =
     fromSubject === 'francais'
-      ? { $or: [{ subject: 'francais' }, { subject: { $exists: false } }] }
-      : { subject: fromSubject }
+      ? { ownerUsername: owner, $or: [{ subject: 'francais' }, { subject: { $exists: false } }] }
+      : { ownerUsername: owner, subject: fromSubject }
   const [fromSettings, toSettings] = await Promise.all([
     AppSettings.findOne(fromSettingsFilter),
-    AppSettings.findOne({ subject: toSubject }),
+    AppSettings.findOne({ ownerUsername: owner, subject: toSubject }),
   ])
 
   if (fromSettings && toSettings && String(fromSettings._id) !== String(toSettings._id)) {

@@ -6,9 +6,33 @@ import { HttpError } from '../utils/http-error.js'
 import { computeNextState, toDayKey } from '../utils/srs.js'
 import { buildDeckSubjectFilter, resolveSubject } from '../utils/subject.js'
 
-export async function getReviewQueue({ deckIds = [], limit = 100, subject }) {
+function normalizeActor(username) {
+  const value = String(username || '').trim()
+  return value || ''
+}
+
+function buildOwnedDeckFilter(actorUsername) {
+  const owner = normalizeActor(actorUsername)
+  if (!owner) return {}
+  return {
+    $or: [{ ownerUsername: owner }, { ownerUsername: { $exists: false } }, { ownerUsername: '' }],
+  }
+}
+
+function andQuery(parts) {
+  const clauses = (parts || []).filter(Boolean)
+  if (clauses.length === 0) return {}
+  if (clauses.length === 1) return clauses[0]
+  return { $and: clauses }
+}
+
+export async function getReviewQueue({ deckIds = [], limit = 100, subject, actorUsername }) {
   const scopedSubject = resolveSubject(subject)
-  const subjectDecks = await Deck.find(buildDeckSubjectFilter(scopedSubject)).select('_id').lean()
+  const subjectDecks = await Deck.find(
+    andQuery([buildDeckSubjectFilter(scopedSubject), buildOwnedDeckFilter(actorUsername)]),
+  )
+    .select('_id')
+    .lean()
   const subjectDeckIds = subjectDecks.map((deck) => String(deck._id))
   const requestedDeckIds = new Set(deckIds.map(String))
 
@@ -60,7 +84,7 @@ export async function getReviewQueue({ deckIds = [], limit = 100, subject }) {
   }
 }
 
-export async function createReview({ cardId, grade }) {
+export async function createReview({ cardId, grade, subject, actorUsername }) {
   if (!cardId || !grade) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'cardId and grade are required')
   }
@@ -70,6 +94,15 @@ export async function createReview({ cardId, grade }) {
 
   const card = await Card.findOne({ _id: cardId, deletedAt: null }).lean()
   if (!card) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
+  const scopedSubject = resolveSubject(subject)
+  const deck = await Deck.findOne(
+    andQuery([
+      { _id: card.deckId },
+      buildDeckSubjectFilter(scopedSubject),
+      buildOwnedDeckFilter(actorUsername),
+    ]),
+  ).lean()
+  if (!deck) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
 
   const existing = await ReviewProgress.findOne({ cardId }).lean()
   const nextState = computeNextState(existing, grade)

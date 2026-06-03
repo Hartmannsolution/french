@@ -7,6 +7,26 @@ import { cleanText } from '../utils/clean-text.js'
 import { HttpError } from '../utils/http-error.js'
 import { buildDeckSubjectFilter, resolveSubject } from '../utils/subject.js'
 
+function normalizeActor(username) {
+  const value = String(username || '').trim()
+  return value || ''
+}
+
+function buildOwnedDeckFilter(actorUsername) {
+  const owner = normalizeActor(actorUsername)
+  if (!owner) return {}
+  return {
+    $or: [{ ownerUsername: owner }, { ownerUsername: { $exists: false } }, { ownerUsername: '' }],
+  }
+}
+
+function andQuery(parts) {
+  const clauses = (parts || []).filter(Boolean)
+  if (clauses.length === 0) return {}
+  if (clauses.length === 1) return clauses[0]
+  return { $and: clauses }
+}
+
 function normalizeCardInput(input) {
   const contextInput = input.context !== undefined ? input.context : input.examples
   return {
@@ -19,7 +39,10 @@ function normalizeCardInput(input) {
 
 export async function listCards(query) {
   const subject = resolveSubject(query.subject)
-  const subjectDecks = await Deck.find(buildDeckSubjectFilter(subject)).select('_id').lean()
+  const actor = normalizeActor(query.actorUsername)
+  const subjectDecks = await Deck.find(andQuery([buildDeckSubjectFilter(subject), buildOwnedDeckFilter(actor)]))
+    .select('_id')
+    .lean()
   const subjectDeckIds = subjectDecks.map((deck) => deck._id)
 
   const filter = { deletedAt: null }
@@ -73,21 +96,27 @@ export async function listCards(query) {
 
 export async function getCardById(cardId, options = {}) {
   const subject = resolveSubject(options.subject)
+  const actor = normalizeActor(options.actorUsername)
   const card = await Card.findOne({ _id: cardId, deletedAt: null }).lean()
   if (!card) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
-  const deck = await Deck.findOne({ _id: card.deckId, ...buildDeckSubjectFilter(subject) }).lean()
+  const deck = await Deck.findOne(
+    andQuery([{ _id: card.deckId }, buildDeckSubjectFilter(subject), buildOwnedDeckFilter(actor)]),
+  ).lean()
   if (!deck) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
   return card
 }
 
 export async function createCard(input) {
   const subject = resolveSubject(input.subject)
+  const actor = normalizeActor(input.actorUsername)
   const normalized = normalizeCardInput(input)
   if (!normalized.deckId || !normalized.front || !normalized.back) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'deckId, front, and back are required')
   }
 
-  const deck = await Deck.findOne({ _id: normalized.deckId, ...buildDeckSubjectFilter(subject) }).lean()
+  const deck = await Deck.findOne(
+    andQuery([{ _id: normalized.deckId }, buildDeckSubjectFilter(subject), buildOwnedDeckFilter(actor)]),
+  ).lean()
   if (!deck) throw new HttpError(404, 'DECK_NOT_FOUND', 'Deck not found')
 
   let card
@@ -114,17 +143,22 @@ export async function createCard(input) {
 
 export async function updateCard(cardId, input, options = {}) {
   const subject = resolveSubject(options.subject || input.subject)
+  const actor = normalizeActor(options.actorUsername || input.actorUsername)
   const card = await Card.findOne({ _id: cardId, deletedAt: null })
   if (!card) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
 
-  const existingDeck = await Deck.findOne({ _id: card.deckId, ...buildDeckSubjectFilter(subject) }).lean()
+  const existingDeck = await Deck.findOne(
+    andQuery([{ _id: card.deckId }, buildDeckSubjectFilter(subject), buildOwnedDeckFilter(actor)]),
+  ).lean()
   if (!existingDeck) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
 
   if (input.deckId !== undefined) {
     if (!mongoose.Types.ObjectId.isValid(input.deckId)) {
       throw new HttpError(422, 'VALIDATION_ERROR', 'deckId must be a valid id')
     }
-    const deck = await Deck.findOne({ _id: input.deckId, ...buildDeckSubjectFilter(subject) }).lean()
+    const deck = await Deck.findOne(
+      andQuery([{ _id: input.deckId }, buildDeckSubjectFilter(subject), buildOwnedDeckFilter(actor)]),
+    ).lean()
     if (!deck) throw new HttpError(404, 'DECK_NOT_FOUND', 'Deck not found')
     card.deckId = input.deckId
   }
@@ -149,9 +183,12 @@ export async function updateCard(cardId, input, options = {}) {
 
 export async function deleteCard(cardId, options = {}) {
   const subject = resolveSubject(options.subject)
+  const actor = normalizeActor(options.actorUsername)
   const card = await Card.findOne({ _id: cardId, deletedAt: null })
   if (!card) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
-  const deck = await Deck.findOne({ _id: card.deckId, ...buildDeckSubjectFilter(subject) }).lean()
+  const deck = await Deck.findOne(
+    andQuery([{ _id: card.deckId }, buildDeckSubjectFilter(subject), buildOwnedDeckFilter(actor)]),
+  ).lean()
   if (!deck) throw new HttpError(404, 'CARD_NOT_FOUND', 'Card not found')
 
   card.deletedAt = new Date()
@@ -165,7 +202,10 @@ export async function deleteAllCards(query) {
   }
 
   const subject = resolveSubject(query.subject)
-  const subjectDecks = await Deck.find(buildDeckSubjectFilter(subject)).select('_id').lean()
+  const actor = normalizeActor(query.actorUsername)
+  const subjectDecks = await Deck.find(andQuery([buildDeckSubjectFilter(subject), buildOwnedDeckFilter(actor)]))
+    .select('_id')
+    .lean()
   const subjectDeckIds = subjectDecks.map((deck) => deck._id)
   const cards = await Card.find({ deckId: { $in: subjectDeckIds } }).select('_id').lean()
   const cardIds = cards.map((card) => card._id)

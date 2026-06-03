@@ -10,12 +10,17 @@ export async function getReviewQueueController(req, res) {
     deckIds,
     limit: Number(req.query.limit || 100),
     subject: req.query.subject,
+    actorUsername: req.auth?.username,
   })
   res.json(queue)
 }
 
 export async function createReviewController(req, res) {
-  const result = await createReview(req.body)
+  const result = await createReview({
+    ...req.body,
+    subject: req.query.subject,
+    actorUsername: req.auth?.username,
+  })
   res.status(201).json(result)
 }
 

@@ -49,7 +49,19 @@ function classifyDeckGroup(deck) {
 }
 
 export default function DecksPage() {
-  const { deckStats, cards, updateCard, deleteCard, addCard, renameDeck, createDeck, deleteDeck } = useSrs()
+  const {
+    deckStats,
+    cards,
+    updateCard,
+    deleteCard,
+    addCard,
+    renameDeck,
+    createDeck,
+    setDeckVisibility,
+    listSharedDecks,
+    incorporatePublicDeck,
+    deleteDeck,
+  } = useSrs()
   const navigate = useNavigate()
   const { subject = 'francais', deckName: routeDeckName } = useParams()
   const [collapsedGroups, setCollapsedGroups] = useState({})
@@ -58,6 +70,8 @@ export default function DecksPage() {
   const [renameDeckDescription, setRenameDeckDescription] = useState('')
   const [newDeckName, setNewDeckName] = useState('')
   const [newDeckDescription, setNewDeckDescription] = useState('')
+  const [newDeckVisibility, setNewDeckVisibility] = useState('private')
+  const [sharedDecks, setSharedDecks] = useState([])
   const [editingId, setEditingId] = useState('')
   const [editFront, setEditFront] = useState('')
   const [editBack, setEditBack] = useState('')
@@ -124,6 +138,17 @@ export default function DecksPage() {
     if (currentSlug === expectedSlug) return
     navigate(`/${subject}/decks/${encodeURIComponent(expectedSlug)}`, { replace: true })
   }, [deckStats, activeDeck, routeDeckName, navigate, subject])
+
+  useEffect(() => {
+    let active = true
+    listSharedDecks().then((rows) => {
+      if (!active) return
+      setSharedDecks(rows)
+    })
+    return () => {
+      active = false
+    }
+  }, [listSharedDecks, deckStats])
 
   const setDeckInRoute = (deckName, replace = false) => {
     if (!deckName) {
@@ -271,7 +296,7 @@ export default function DecksPage() {
   }
 
   const onCreateDeck = async () => {
-    const created = await createDeck(newDeckName, newDeckDescription)
+    const created = await createDeck(newDeckName, newDeckDescription, newDeckVisibility)
     if (!created) {
       setStatus('Could not create deck. Name may be empty or already used.')
       return
@@ -280,7 +305,27 @@ export default function DecksPage() {
     setDeckInRoute(deck)
     setNewDeckName('')
     setNewDeckDescription('')
+    setNewDeckVisibility('private')
     setStatus(`Deck created: ${deck}.`)
+  }
+
+  const onChangeVisibility = async (deckName, nextVisibility) => {
+    const result = await setDeckVisibility(deckName, nextVisibility)
+    if (!result.ok) {
+      setStatus(result.error)
+      return
+    }
+    setStatus(`Deck visibility updated to ${nextVisibility}.`)
+  }
+
+  const onIncorporateSharedDeck = async (deck) => {
+    const result = await incorporatePublicDeck(deck.id)
+    if (!result.ok) {
+      setStatus(result.error)
+      return
+    }
+    setDeckInRoute(result.deckName)
+    setStatus(`Added public deck "${deck.deck}" to your collection (${result.copiedCards} cards).`)
   }
 
   const onDeleteDeck = async (deck) => {
@@ -341,6 +386,7 @@ export default function DecksPage() {
                 ? null
                 : group.decks.map((deck) => {
                 const isRenaming = renamingDeck === deck.deck
+                const nextVisibility = deck.visibility === 'public' ? 'private' : 'public'
                 return (
                   <tr key={deck.deck} className={activeDeck === deck.deck ? 'deck-row-active' : ''}>
                     <td>
@@ -351,6 +397,17 @@ export default function DecksPage() {
                       >
                         {deck.deck}
                       </button>
+                      <div className="deck-meta-badges">
+                        <span className="deck-badge deck-badge-owner">Mine</span>
+                        <button
+                          type="button"
+                          className={`deck-badge deck-badge-toggle ${deck.visibility === 'public' ? 'deck-badge-public' : 'deck-badge-private'}`}
+                          onClick={() => onChangeVisibility(deck.deck, nextVisibility)}
+                          title={`Click to make ${nextVisibility}`}
+                        >
+                          {deck.visibility === 'public' ? 'Public' : 'Private'}
+                        </button>
+                      </div>
                     </td>
                     <td>{deck.total}</td>
                     <td>{deck.due}</td>
@@ -385,6 +442,14 @@ export default function DecksPage() {
                         </div>
                       ) : (
                         <div className="actions-row compact-actions">
+                          <select
+                            className="inline-input"
+                            value={deck.visibility || 'private'}
+                            onChange={(event) => onChangeVisibility(deck.deck, event.target.value)}
+                          >
+                            <option value="private">Private</option>
+                            <option value="public">Public</option>
+                          </select>
                           <button
                             type="button"
                             className="action-button action-button-secondary"
@@ -419,6 +484,14 @@ export default function DecksPage() {
                   rows={2}
                   placeholder="Optional deck explanation"
                 />
+                <select
+                  className="inline-input"
+                  value={newDeckVisibility}
+                  onChange={(event) => setNewDeckVisibility(event.target.value)}
+                >
+                  <option value="private">Private</option>
+                  <option value="public">Public</option>
+                </select>
               </td>
               <td>0</td>
               <td>0</td>
@@ -434,8 +507,74 @@ export default function DecksPage() {
         </table>
       </div>
 
-      <h3 ref={cardsSectionRef} className="section-title">
-        Cards in: {activeDeck || 'No deck selected'}
+      <h3 className="section-title">Public Decks From Other Users</h3>
+      <div className="table-wrap">
+        <table className="stats-table">
+          <thead>
+            <tr>
+              <th>Deck</th>
+              <th>Owner</th>
+              <th>Total</th>
+              <th>Due</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sharedDecks.length === 0 ? (
+              <tr>
+                <td colSpan={5}>No public decks from other users are available in this topic yet.</td>
+              </tr>
+            ) : null}
+            {sharedDecks.map((deck) => (
+              <tr key={deck.id}>
+                <td>
+                  {deck.deck}
+                  <div className="deck-meta-badges">
+                    <span className="deck-badge deck-badge-shared">Shared</span>
+                    <span className="deck-badge deck-badge-public">Public</span>
+                  </div>
+                </td>
+                <td>{deck.ownerUsername || 'unknown'}</td>
+                <td>{deck.total}</td>
+                <td>{deck.due}</td>
+                <td>
+                  <button type="button" className="action-button action-button-secondary" onClick={() => onIncorporateSharedDeck(deck)}>
+                    Add To My Study
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 ref={cardsSectionRef} className="section-title deck-cards-heading">
+        <span>Cards in: {activeDeck || 'No deck selected'}</span>
+        {activeDeckMeta ? (
+          <span className="deck-meta-badges">
+            <span className={`deck-badge ${activeDeckMeta.ownedByActor ? 'deck-badge-owner' : 'deck-badge-shared'}`}>
+              {activeDeckMeta.ownedByActor ? 'Mine' : 'Shared'}
+            </span>
+            {activeDeckMeta.ownedByActor ? (
+              <button
+                type="button"
+                className={`deck-badge deck-badge-toggle ${activeDeckMeta.visibility === 'public' ? 'deck-badge-public' : 'deck-badge-private'}`}
+                onClick={() =>
+                  onChangeVisibility(activeDeckMeta.deck, activeDeckMeta.visibility === 'public' ? 'private' : 'public')
+                }
+                title={`Click to make ${activeDeckMeta.visibility === 'public' ? 'private' : 'public'}`}
+              >
+                {activeDeckMeta.visibility === 'public' ? 'Public' : 'Private'}
+              </button>
+            ) : (
+              <span
+                className={`deck-badge ${activeDeckMeta.visibility === 'public' ? 'deck-badge-public' : 'deck-badge-private'}`}
+              >
+                {activeDeckMeta.visibility === 'public' ? 'Public' : 'Private'}
+              </span>
+            )}
+          </span>
+        ) : null}
       </h3>
       {activeDeckMeta?.description ? <p className="inline-note">{activeDeckMeta.description}</p> : null}
 

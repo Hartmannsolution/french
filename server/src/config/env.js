@@ -38,9 +38,42 @@ function required(name) {
   return value
 }
 
+function optional(name, fallback = '') {
+  const value = process.env[name]
+  if (value === undefined || value === null || String(value).trim() === '') {
+    return fallback
+  }
+  return String(value).trim()
+}
+
+function parseBoolean(value, fallback = false) {
+  if (value === undefined || value === null || String(value).trim() === '') return fallback
+  const normalized = String(value).trim().toLowerCase()
+  return normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on'
+}
+
+const authEnabled = parseBoolean(process.env.AUTH_ENABLED, false)
+const authUsername = optional('AUTH_USERNAME')
+const authPassword = optional('AUTH_PASSWORD')
+const jwtSecret = optional('JWT_SECRET')
+const jwtExpiresIn = optional('JWT_EXPIRES_IN', '7d')
+const authAllowRegistration = parseBoolean(process.env.AUTH_ALLOW_REGISTRATION, true)
+
+if (authEnabled && !jwtSecret) {
+  throw new Error('AUTH_ENABLED=true requires JWT_SECRET')
+}
+
 export const env = {
   port: Number(process.env.PORT || '3001'),
   mongodbUri: required('MONGODB_URI'),
   nodeEnv: process.env.NODE_ENV || 'development',
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  auth: {
+    enabled: authEnabled,
+    username: authUsername,
+    password: authPassword,
+    jwtSecret,
+    jwtExpiresIn,
+    allowRegistration: authAllowRegistration,
+  },
 }

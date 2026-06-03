@@ -1,5 +1,11 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 const DEFAULT_SUBJECT = 'francais'
+const JWT_TOKEN_KEY = 'french_srs_jwt_token'
+
+function pathNeedsSubject(path) {
+  const value = String(path || '')
+  return !value.startsWith('/auth') && !value.startsWith('/health')
+}
 
 function getSubjectFromPathname() {
   if (typeof window === 'undefined') return DEFAULT_SUBJECT
@@ -11,6 +17,7 @@ function getSubjectFromPathname() {
     .toLowerCase()
     .replace(/\s+/g, '-')
     .replace(/[^a-z0-9-]/g, '')
+  if (!normalized || normalized === 'login') return DEFAULT_SUBJECT
   return normalized || DEFAULT_SUBJECT
 }
 
@@ -18,9 +25,13 @@ function toQueryString(query) {
   const withSubject = {
     ...(query || {}),
   }
-  if (!withSubject.subject) {
+  if (withSubject.subject === undefined) {
+    delete withSubject.subject
+  }
+  if (!withSubject.subject && pathNeedsSubject(withSubject._path || '')) {
     withSubject.subject = getSubjectFromPathname()
   }
+  delete withSubject._path
 
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(withSubject)) {
@@ -38,6 +49,9 @@ function toQueryString(query) {
 }
 
 function appendSubjectToPath(path) {
+  if (!pathNeedsSubject(path)) {
+    return String(path || '')
+  }
   const [rawPath, rawQuery = ''] = String(path || '').split('?')
   const params = new URLSearchParams(rawQuery)
   if (!params.get('subject')) {
@@ -49,9 +63,11 @@ function appendSubjectToPath(path) {
 
 async function request(path, options = {}) {
   const scopedPath = appendSubjectToPath(path)
+  const token = typeof window !== 'undefined' ? localStorage.getItem(JWT_TOKEN_KEY) : ''
   const res = await fetch(`${API_BASE}${scopedPath}`, {
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
     ...options,
@@ -69,7 +85,7 @@ async function request(path, options = {}) {
 }
 
 export function apiGet(path, query) {
-  return request(`${path}${toQueryString(query)}`)
+  return request(`${path}${toQueryString({ ...(query || {}), _path: path })}`)
 }
 
 export function apiPost(path, body) {
@@ -87,7 +103,7 @@ export function apiPatch(path, body) {
 }
 
 export function apiDelete(path, query) {
-  return request(`${path}${toQueryString(query)}`, {
+  return request(`${path}${toQueryString({ ...(query || {}), _path: path })}`, {
     method: 'DELETE',
   })
 }

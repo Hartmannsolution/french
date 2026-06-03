@@ -5,6 +5,26 @@ import { ReviewProgress } from '../models/review-progress.model.js'
 import { toDayKey } from '../utils/srs.js'
 import { buildDeckSubjectFilter, resolveSubject } from '../utils/subject.js'
 
+function normalizeActor(username) {
+  const value = String(username || '').trim()
+  return value || ''
+}
+
+function buildOwnedDeckFilter(actorUsername) {
+  const owner = normalizeActor(actorUsername)
+  if (!owner) return {}
+  return {
+    $or: [{ ownerUsername: owner }, { ownerUsername: { $exists: false } }, { ownerUsername: '' }],
+  }
+}
+
+function andQuery(parts) {
+  const clauses = (parts || []).filter(Boolean)
+  if (clauses.length === 0) return {}
+  if (clauses.length === 1) return clauses[0]
+  return { $and: clauses }
+}
+
 function computeStreak(events) {
   const byDay = new Set(events.map((event) => event.day))
   let streak = 0
@@ -20,9 +40,13 @@ function computeStreak(events) {
   return streak
 }
 
-export async function getOverviewStats({ subject } = {}) {
+export async function getOverviewStats({ subject, actorUsername } = {}) {
   const scopedSubject = resolveSubject(subject)
-  const subjectDecks = await Deck.find(buildDeckSubjectFilter(scopedSubject)).select('_id').lean()
+  const subjectDecks = await Deck.find(
+    andQuery([buildDeckSubjectFilter(scopedSubject), buildOwnedDeckFilter(actorUsername)]),
+  )
+    .select('_id')
+    .lean()
   const subjectDeckIds = subjectDecks.map((deck) => deck._id)
 
   const cards = await Card.find({ deletedAt: null, deckId: { $in: subjectDeckIds } }).select('_id deckId').lean()

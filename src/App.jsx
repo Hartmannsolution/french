@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useJwtAuth } from './context/JwtAuthContext.jsx'
 import { apiGet, apiPatch } from './lib/apiClient.js'
 import DashboardPage from './pages/DashboardPage.jsx'
 import StudyPage from './pages/StudyPage.jsx'
 import DecksPage from './pages/DecksPage.jsx'
 import AddCardPage from './pages/AddCardPage.jsx'
+import LoginPage from './pages/LoginPage.jsx'
 import ReviewQueuePage from './pages/ReviewQueuePage.jsx'
 import StatsPage from './pages/StatsPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
@@ -101,6 +103,7 @@ function toTopicModel(subject, metadata) {
 function SubjectShell() {
   const navigate = useNavigate()
   const { subject: routeSubject } = useParams()
+  const { enabled: authEnabled, user, logout } = useJwtAuth()
   const subject = canonicalSubjectSlug(routeSubject) || DEFAULT_SUBJECT
   const [subjectInput, setSubjectInput] = useState(subject)
   const [subjectMetadata, setSubjectMetadata] = useState({})
@@ -257,28 +260,39 @@ function SubjectShell() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div>
-          <p className="eyebrow">Spaced Repetition • {subject}</p>
-          <h1>Anki-style {currentTopic.name} Trainer</h1>
-          {currentTopic.description ? <p className="topic-description">{currentTopic.description}</p> : null}
-          <div className="actions-row compact-actions">
-            <select className="inline-input" value={subject} onChange={(event) => onSubjectChange(event.target.value)}>
-              {topics.map((topic) => (
-                <option key={topic.subject} value={topic.subject}>
-                  {topic.name}
-                </option>
-              ))}
-            </select>
-            <input
-              className="inline-input"
-              value={subjectInput}
-              onChange={(event) => setSubjectInput(event.target.value)}
-              placeholder="new subject"
-            />
-            <button type="button" className="action-button action-button-secondary" onClick={() => onSubjectChange(subjectInput)}>
-              Switch Subject
-            </button>
+        <div className="topbar-inner">
+          <div className="topbar-main">
+            <p className="eyebrow">Spaced Repetition • {subject}</p>
+            <h1>Anki-style {currentTopic.name} Trainer</h1>
+            {currentTopic.description ? <p className="topic-description">{currentTopic.description}</p> : null}
+            <div className="actions-row compact-actions">
+              <select className="inline-input" value={subject} onChange={(event) => onSubjectChange(event.target.value)}>
+                {topics.map((topic) => (
+                  <option key={topic.subject} value={topic.subject}>
+                    {topic.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                className="inline-input"
+                value={subjectInput}
+                onChange={(event) => setSubjectInput(event.target.value)}
+                placeholder="new subject"
+              />
+              <button type="button" className="action-button action-button-secondary" onClick={() => onSubjectChange(subjectInput)}>
+                Switch Subject
+              </button>
+            </div>
           </div>
+
+          {authEnabled && user?.username ? (
+            <aside className="topbar-user" aria-label="Logged in user">
+              <p className="topbar-user-name">{user.username}</p>
+              <button type="button" className="action-button action-button-secondary" onClick={logout}>
+                Logout
+              </button>
+            </aside>
+          ) : null}
         </div>
       </header>
 
@@ -325,19 +339,43 @@ function SubjectShell() {
   )
 }
 
+function RequireAuth({ children }) {
+  const { loading, enabled, isAuthenticated } = useJwtAuth()
+  const location = useLocation()
+
+  if (loading) {
+    return (
+      <div className="app-shell">
+        <main className="content">
+          <section className="page-card">
+            <p>Checking authentication...</p>
+          </section>
+        </main>
+      </div>
+    )
+  }
+
+  if (enabled && !isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  }
+
+  return children
+}
+
 function App() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to={`/${DEFAULT_SUBJECT}`} replace />} />
-      <Route path="/:subject/*" element={<SubjectShell />} />
-      <Route path="/study" element={<Navigate to={`/${DEFAULT_SUBJECT}/study`} replace />} />
-      <Route path="/decks" element={<Navigate to={`/${DEFAULT_SUBJECT}/decks`} replace />} />
-      <Route path="/decks/:deckName" element={<Navigate to={`/${DEFAULT_SUBJECT}/decks`} replace />} />
-      <Route path="/add-card" element={<Navigate to={`/${DEFAULT_SUBJECT}/add-card`} replace />} />
-      <Route path="/review-queue" element={<Navigate to={`/${DEFAULT_SUBJECT}/review-queue`} replace />} />
-      <Route path="/stats" element={<Navigate to={`/${DEFAULT_SUBJECT}/stats`} replace />} />
-      <Route path="/settings" element={<Navigate to={`/${DEFAULT_SUBJECT}/settings`} replace />} />
-      <Route path="*" element={<Navigate to={`/${DEFAULT_SUBJECT}`} replace />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/" element={<RequireAuth><Navigate to={`/${DEFAULT_SUBJECT}`} replace /></RequireAuth>} />
+      <Route path="/:subject/*" element={<RequireAuth><SubjectShell /></RequireAuth>} />
+      <Route path="/study" element={<RequireAuth><Navigate to={`/${DEFAULT_SUBJECT}/study`} replace /></RequireAuth>} />
+      <Route path="/decks" element={<RequireAuth><Navigate to={`/${DEFAULT_SUBJECT}/decks`} replace /></RequireAuth>} />
+      <Route path="/decks/:deckName" element={<RequireAuth><Navigate to={`/${DEFAULT_SUBJECT}/decks`} replace /></RequireAuth>} />
+      <Route path="/add-card" element={<RequireAuth><Navigate to={`/${DEFAULT_SUBJECT}/add-card`} replace /></RequireAuth>} />
+      <Route path="/review-queue" element={<RequireAuth><Navigate to={`/${DEFAULT_SUBJECT}/review-queue`} replace /></RequireAuth>} />
+      <Route path="/stats" element={<RequireAuth><Navigate to={`/${DEFAULT_SUBJECT}/stats`} replace /></RequireAuth>} />
+      <Route path="/settings" element={<RequireAuth><Navigate to={`/${DEFAULT_SUBJECT}/settings`} replace /></RequireAuth>} />
+      <Route path="*" element={<RequireAuth><Navigate to={`/${DEFAULT_SUBJECT}`} replace /></RequireAuth>} />
     </Routes>
   )
 }

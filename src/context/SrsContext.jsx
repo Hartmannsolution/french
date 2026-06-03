@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
+import { useJwtAuth } from './JwtAuthContext.jsx'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/apiClient.js'
 
 const BACKUP_RETENTION = 20
@@ -16,6 +17,7 @@ function getSubjectFromPathname(pathname) {
     .toLowerCase()
     .replace(/\s+/g, '-')
     .replace(/[^a-z0-9-]/g, '')
+  if (!normalized || normalized === 'login') return 'francais'
   return normalized || 'francais'
 }
 
@@ -24,6 +26,10 @@ function normalizeDeckStats(rows) {
     id: String(deck._id),
     deck: deck.name,
     description: String(deck.description || ''),
+    ownerUsername: String(deck.ownerUsername || ''),
+    visibility: String(deck.visibility || 'private'),
+    canEdit: deck.canEdit !== false,
+    ownedByActor: deck.ownedByActor !== false,
     total: Number(deck.total || 0),
     due: Number(deck.due || 0),
     newCards: Number(deck.newCards || 0),
@@ -63,6 +69,7 @@ function isNonEmptyText(value) {
 
 export function SrsProvider({ children }) {
   const location = useLocation()
+  const { loading: authLoading, enabled: authEnabled, isAuthenticated } = useJwtAuth()
   const subject = useMemo(() => getSubjectFromPathname(location.pathname), [location.pathname])
   const [cards, setCards] = useState([])
   const [dueCards, setDueCards] = useState([])
@@ -168,10 +175,18 @@ export function SrsProvider({ children }) {
     setDeckStats([])
     setPracticeDecks([])
 
+    if (authLoading) {
+      return
+    }
+
+    if (authEnabled && !isAuthenticated) {
+      return
+    }
+
     refreshAll().catch((error) => {
       console.error('Failed to load SRS data:', error)
     })
-  }, [refreshAll, subject])
+  }, [refreshAll, subject, authLoading, authEnabled, isAuthenticated])
 
   const ensureDeckId = useCallback(
     async (deckName) => {
@@ -319,15 +334,73 @@ export function SrsProvider({ children }) {
   )
 
   const createDeck = useCallback(
-    async (deckName, description = '') => {
+    async (deckName, description = '', visibility = 'private') => {
       try {
         if (!isNonEmptyText(deckName)) return false
-        await apiPost('/decks', { name: deckName, description })
+        await apiPost('/decks', { name: deckName, description, visibility })
         await refreshAll()
         return true
       } catch (error) {
         console.warn('createDeck failed:', error)
         return false
+      }
+    },
+    [refreshAll],
+  )
+
+  const setDeckVisibility = useCallback(
+    async (deckName, visibility) => {
+      try {
+        const deckId = deckMaps.byName.get(deckName)
+        if (!deckId) {
+          return { ok: false, error: 'Deck not found.' }
+        }
+        await apiPatch(`/decks/${deckId}`, { visibility })
+        await refreshAll()
+        return { ok: true, error: '' }
+      } catch (error) {
+        console.warn('setDeckVisibility failed:', error)
+        return {
+          ok: false,
+          error: error?.message || 'Could not update deck visibility.',
+        }
+      }
+    },
+    [deckMaps.byName, refreshAll],
+  )
+
+  const listSharedDecks = useCallback(async () => {
+    try {
+      const rows = await apiGet('/decks', { includeStats: 'true', includeShared: 'true' })
+      return normalizeDeckStats(rows).filter((deck) => !deck.ownedByActor && deck.visibility === 'public')
+    } catch (error) {
+      console.warn('listSharedDecks failed:', error)
+      return []
+    }
+  }, [])
+
+  const incorporatePublicDeck = useCallback(
+    async (deckId) => {
+      try {
+        if (!deckId) {
+          return { ok: false, error: 'Deck not found.' }
+        }
+        const result = await apiPost(`/decks/${deckId}/incorporate`, {})
+        await refreshAll()
+        return {
+          ok: true,
+          deckName: result?.deck?.name || '',
+          copiedCards: Number(result?.copiedCards || 0),
+          error: '',
+        }
+      } catch (error) {
+        console.warn('incorporatePublicDeck failed:', error)
+        return {
+          ok: false,
+          deckName: '',
+          copiedCards: 0,
+          error: error?.message || 'Could not incorporate deck.',
+        }
       }
     },
     [refreshAll],
@@ -409,6 +482,9 @@ export function SrsProvider({ children }) {
     updateCard,
     renameDeck,
     createDeck,
+    setDeckVisibility,
+    listSharedDecks,
+    incorporatePublicDeck,
     deleteDeck,
     deleteCard,
     backups,
