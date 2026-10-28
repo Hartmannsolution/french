@@ -59,12 +59,28 @@ CONTAINER_NAME="french-srs-mongo"
 VOLUME_NAME="french-srs-mongo-data"
 
 if ! command -v docker >/dev/null 2>&1; then
-  echo "Error: docker is not installed or not in PATH" >&2
+  echo "Error: Docker CLI is not installed or not in PATH." >&2
+  echo "Install Docker Desktop for macOS, then re-run this command:" >&2
+  echo "  https://www.docker.com/products/docker-desktop/" >&2
   exit 1
 fi
 
-echo "Building Mongo image from $ROOT_DIR/Dockerfile ..."
-docker build -t "$IMAGE_NAME" "$ROOT_DIR"
+if ! docker info >/dev/null 2>&1; then
+  echo "Error: Docker daemon is not running, so MongoDB cannot be started." >&2
+  echo "Start the Docker engine, then retry:" >&2
+  echo "  1) Open Docker Desktop (macOS): open -a Docker" >&2
+  echo "  2) Wait until Docker Desktop shows as running" >&2
+  echo "  3) Verify with: docker info" >&2
+  echo "  4) Re-run: npm run dev:full" >&2
+  exit 1
+fi
+
+if docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
+  echo "Mongo image '$IMAGE_NAME' already exists; skipping rebuild."
+else
+  echo "Building Mongo image from $ROOT_DIR/Dockerfile ..."
+  docker build -t "$IMAGE_NAME" "$ROOT_DIR"
+fi
 
 if docker ps --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; then
   echo "Mongo container '$CONTAINER_NAME' is already running."

@@ -1,4 +1,4 @@
-export function errorHandler(error, req, res, next) {
+export function errorHandler(error, req, res, _next) {
   const status = error.status || 500
   const code = error.code || 'INTERNAL_SERVER_ERROR'
   const nodeEnv = req.app?.get('nodeEnv') || process.env.NODE_ENV || 'development'

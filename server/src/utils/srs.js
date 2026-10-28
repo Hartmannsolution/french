@@ -5,7 +5,7 @@ export function computeNextState(prevState, grade, now = Date.now()) {
   const lapses = prevState?.lapses || 0
 
   let nextEase = ease
-  let nextInterval = intervalDays
+  let nextInterval
   let nextLapses = lapses
 
   if (grade === 'again') {

@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "server:dev": "node --watch server/src/server.js",
     "server:start": "node server/src/server.js",
-    "dev:full": "concurrently \"npm run dev\" \"npm run server:dev\"",
+    "dev:full": "npm run mongo:local:start && concurrently \"npm run dev\" \"npm run server:dev\"",
     "mongo:local:start": "./scripts/start-mongo-local.sh",
     "seed": "node server/src/seed/seed.js",
     "state:export": "./scripts/export-app-state.sh",

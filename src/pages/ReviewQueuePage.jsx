@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useSrs } from '../context/SrsContext.jsx'
 
 export default function ReviewQueuePage() {
-  const { dueCards, practiceDueCards, practiceDecks } = useSrs()
+  const { practiceDueCards, practiceDecks } = useSrs()
 
   const byDeck = useMemo(() => {
     const result = new Map()

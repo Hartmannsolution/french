@@ -965,8 +965,142 @@ Either is acceptable, but the API base path must remain `/api`.
 - `MONGODB_URI`
 - `NODE_ENV`
 - `CLIENT_ORIGIN` if CORS is needed in split-origin development
+- For the `mulituser` branch only: `AUTH_ENABLED`, `AUTH_USERNAME`, `AUTH_PASSWORD`, `JWT_SECRET`, `AUTH_ALLOW_REGISTRATION`
 
-### 22.2.1 Local vs Remote Mongo Quickstart
+### 22.2.1 Branch Overview
+
+The deployment process is the same for both branches, but the runtime expectations differ:
+
+- `main`: single-user style deployment with local-state behavior.
+- `mulituser`: authenticated deployment with login/register, owned decks, public decks, and per-user settings.
+
+Use the branch-specific commands below so you deploy the correct code and configure the correct environment variables.
+
+### 22.2.2 Deployment Flow For `main`
+
+Use this branch when you want the simpler deployment path without multi-user login.
+
+```bash
+# Go to the repository root on your local machine.
+cd /path/to/french
+
+# Make sure your working tree is on the main branch.
+git checkout main
+
+# Pull the latest version of main before building.
+git pull origin main
+
+# Install dependencies if package.json or package-lock.json changed.
+npm install
+
+# Build the frontend bundle that will be served in production.
+npm run build
+
+# Deploy the frontend and API server to the droplet.
+# Replace user@your-droplet-ip with your actual SSH target.
+./deploy.sh user@your-droplet-ip
+
+# Confirm the production API is responding.
+curl https://your-domain.com/api/health
+```
+
+If you want to deploy the files manually instead of using the helper script:
+
+```bash
+# Build the frontend locally.
+npm run build
+
+# Sync the generated static site to the droplet.
+rsync -az --delete dist/ user@your-droplet-ip:/var/www/french/dist/
+
+# Sync the server source to the droplet.
+rsync -az server/ user@your-droplet-ip:/var/www/french/server/
+
+# Restart the API service using PM2.
+ssh user@your-droplet-ip "cd /var/www/french && pm2 restart french-auth 2>/dev/null || pm2 start server/index.mjs --name french-auth"
+
+# Reload Caddy so it serves the newest dist/ output.
+ssh user@your-droplet-ip "sudo systemctl reload caddy"
+```
+
+### 22.2.3 Deployment Flow For `mulituser`
+
+Use this branch when you want login/register, owned decks, public decks, and per-user settings.
+
+```bash
+# Switch to the multi-user branch locally.
+git checkout mulituser
+
+# Pull the latest multi-user changes.
+git pull origin mulituser
+
+# Install dependencies, including the JWT auth package.
+npm install
+
+# Build the frontend for production.
+npm run build
+
+# Verify the production env file contains the auth settings.
+cat server/.env
+
+# Expected values on the server:
+# AUTH_ENABLED=true
+# AUTH_USERNAME=admin
+# AUTH_PASSWORD=your-admin-password
+# JWT_SECRET=your-long-random-secret
+# AUTH_ALLOW_REGISTRATION=true
+
+# Deploy the app to the droplet.
+./deploy.sh user@your-droplet-ip
+
+# Check the health endpoint.
+curl https://your-domain.com/api/health
+
+# Check auth status so you know login/register is enabled.
+curl https://your-domain.com/api/auth/status
+```
+
+If this is the first time you deploy the `mulituser` branch, create or update the server-side environment file before starting the API:
+
+```bash
+# Log into the droplet.
+ssh user@your-droplet-ip
+
+# Edit the server environment file.
+cd /var/www/french/server
+nano .env
+
+# Ensure these values exist in the file:
+# AUTH_ENABLED=true
+# AUTH_USERNAME=admin
+# AUTH_PASSWORD=your-admin-password
+# JWT_SECRET=your-long-random-secret
+# AUTH_ALLOW_REGISTRATION=true
+
+# Restart the API so it picks up the environment changes.
+cd /var/www/french
+pm2 restart french-auth || pm2 start server/index.mjs --name french-auth
+```
+
+### 22.2.4 Production Verification Checklist
+
+Run these checks before you consider either deployment complete:
+
+```bash
+# Validate the frontend build.
+npm run build
+
+# Validate the backend test suite.
+npm run test:server
+
+# Confirm the deployed API is healthy.
+curl https://your-domain.com/api/health
+
+# Confirm auth is enabled on the multi-user branch.
+curl https://your-domain.com/api/auth/status
+```
+
+### 22.2.5 Local vs Remote Mongo Quickstart
 
 For local development with Docker Mongo:
 
